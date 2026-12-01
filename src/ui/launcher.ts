@@ -53,15 +53,8 @@ export function indexPage(options: IndexPageOptions): string {
     body: [
       launcherTopbarHtml(),
       "<main>",
-      heroSectionHtml({
-        id: "hero-title",
-        title: "Wallet metadata capture",
-        paragraphsHtml: [
-          "Step 1) Start a one-time issuance flow, scan the offer, and inspect the wallet identifiers, callbacks, and proof keys observed by the issuer.",
-          "Step 2) After receiving the credential, start a Presentation session, and inspect the Wallet response as well as the DCQL",
-        ],
-      }),
-      '<section class="page-section" aria-labelledby="launcher-title">',
+      launcherHeroHtml(),
+      '<section class="page-section" id="launcher" aria-labelledby="launcher-title">',
       '<div class="container">',
       sectionIntroHtml({
         tag: "h2",
@@ -183,6 +176,80 @@ function flowChoiceHtml(
     ` data-endpoint="${endpoint}" data-session-page="${sessionPage}" autocomplete="off"`,
     checked ? " checked" : "",
     `><span>${label}</span></label>`,
+  ].join("");
+}
+
+/** Lucide icons (ISC) for the hero's flow cards, inlined so the page loads no icon font. */
+const LUCIDE_ICON_PATHS = {
+  idCard:
+    '<path d="M13 19a4 4 0 00-8 0"/><path d="M16 10h2"/><path d="M16 14h2"/><circle cx="9" cy="12" r="3"/><rect x="2" y="5" width="20" height="14" rx="2"/>',
+  shieldCheck:
+    '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  fileSearch:
+    '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><circle cx="11.5" cy="14.5" r="2.5"/><path d="M13.3 16.3 15 18"/>',
+} as const;
+
+function heroFlowCardHtml(
+  role: "issuer" | "verifier" | "wallet",
+  icon: keyof typeof LUCIDE_ICON_PATHS,
+  title: string,
+  detail: string,
+): string {
+  return [
+    `<li class="hero-flow-${role}">`,
+    '<span class="hero-flow-icon" aria-hidden="true">',
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">',
+    LUCIDE_ICON_PATHS[icon],
+    "</svg>",
+    "</span>",
+    `<div><p class="hero-flow-title">${title}</p><p class="hero-flow-detail">${detail}</p></div>`,
+    "</li>",
+  ].join("");
+}
+
+/**
+ * The launcher's hero band, the landing page's full layout: the intro with its actions and meta
+ * line beside the flow cards (issue, present, inspect), then the fact strip under both.
+ */
+function launcherHeroHtml(): string {
+  return [
+    '<section class="hero-band" aria-labelledby="hero-title">',
+    '<div class="container">',
+    '<div class="hero-grid">',
+    "<div>",
+    sectionIntroHtml({
+      tag: "h1",
+      id: "hero-title",
+      title: "Wallet metadata capture",
+      paragraphsHtml: [
+        "Issue a credential to a wallet, ask for it back, and inspect everything the wallet sent on the way: identifiers, callbacks, proof keys, and its presentation response.",
+      ],
+    }),
+    '<div class="action-row">',
+    '<a class="btn btn-lg btn-on-primary" href="#launcher">Start a session</a>',
+    `<a class="btn btn-lg btn-outline-on-primary" href="${API_DOCS_URL}">Read the API docs</a>`,
+    "</div>",
+    `<p class="hero-meta">Open source · Apache-2.0 · <a href="${REPOSITORY_URL}" target="_blank" rel="noreferrer">Source on GitHub</a></p>`,
+    "</div>",
+    '<ol class="hero-flow" aria-label="How it works">',
+    heroFlowCardHtml("issuer", "idCard", "Issue a credential", "OpenID4VCI 1.0 · SD-JWT VC · mdoc"),
+    heroFlowCardHtml("verifier", "shieldCheck", "Present it back", "OpenID4VP 1.0 · DCQL"),
+    heroFlowCardHtml(
+      "wallet",
+      "fileSearch",
+      "Inspect the wallet",
+      "Identifiers · keys · requests · responses",
+    ),
+    "</ol>",
+    "</div>",
+    '<dl class="hero-facts">',
+    "<div><dt>Protocols</dt><dd>OpenID4VCI 1.0 · OpenID4VP 1.0</dd></div>",
+    "<div><dt>Credential formats</dt><dd>SD-JWT VC · mdoc</dd></div>",
+    "<div><dt>Captured</dt><dd>Every wallet request, raw and decoded</dd></div>",
+    "<div><dt>Interfaces</dt><dd>Web UI · REST API</dd></div>",
+    "</dl>",
+    "</div>",
+    "</section>",
   ].join("");
 }
 

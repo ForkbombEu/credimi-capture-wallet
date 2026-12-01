@@ -461,9 +461,15 @@ describe("capture issuer server", () => {
       "h2#captured-values-title Captured values",
     ]);
     expect(response.text.match(/<div class="section-intro-description"><p>/g)).toHaveLength(3);
+    // The landing page's hero says what it does: actions, then issue, present, inspect.
     expect(response.text).toContain(
-      "Step 1) Start a one-time issuance flow, scan the offer, and inspect the wallet identifiers, callbacks, and proof keys observed by the issuer.",
+      '<a class="btn btn-lg btn-on-primary" href="#launcher">Start a session</a>',
     );
+    expect(response.text).toContain('<section class="page-section" id="launcher"');
+    expect(
+      Array.from(response.text.matchAll(/<p class="hero-flow-title">([^<]+)<\/p>/g), ([, t]) => t),
+    ).toEqual(["Issue a credential", "Present it back", "Inspect the wallet"]);
+    expect(response.text).toContain('<dl class="hero-facts"><div><dt>Protocols</dt>');
     expect(response.text).toContain('<form class="launcher-form session-launcher" novalidate>');
     expect(response.text).toContain(
       'id="captured-values-title">Captured values</h2><span class="count-chip">11</span>',

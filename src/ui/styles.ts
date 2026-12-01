@@ -66,7 +66,7 @@ export const APP_CSS = [
   ".status-issuer::before { background: var(--warning); }",
   ".status-wallet { background: var(--wallet-bg); color: var(--wallet); }",
   ".status-wallet::before { background: var(--wallet); }",
-  ".btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: fit-content; border: 0; border-radius: var(--radius-lg); font: inherit; font-size: 14px; font-weight: 700; text-decoration: none; cursor: pointer; transition: background 150ms ease-out, border-color 150ms ease-out; }",
+  ".btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: fit-content; border-radius: var(--radius-lg); font: inherit; font-size: 14px; font-weight: 700; text-decoration: none; cursor: pointer; transition: background 150ms ease-out, border-color 150ms ease-out; }",
   ".btn-lg { min-height: 44px; padding: 0 24px; font-size: 15px; }",
   ".btn-md { min-height: 36px; padding: 0 18px; }",
   ".btn-primary { background: var(--brand-primary); color: white; }",
@@ -75,7 +75,8 @@ export const APP_CSS = [
   ".btn-outline { background: var(--bg); color: var(--fg); border: 1px solid var(--border); }",
   ".btn-outline:hover { border-color: var(--border-strong); background: var(--bg-muted); }",
   "dt { color: var(--fg); font-size: 13px; font-weight: 700; }",
-  "dd { margin: 4px 0 0; color: var(--fg-muted); font-size: 13px; line-height: 1.5; }",
+  // The hero's fact strip inherits the band's white.
+  "dd:not(.hero-facts dd) { margin: 4px 0 0; color: var(--fg-muted); font-size: 13px; line-height: 1.5; }",
   ".launcher-form { display: grid; gap: 14px; }",
   ".disclosure > .field-hint { padding: 12px 14px 0; }",
   // The launcher's links to the selected credential's issuer, last in the issuance settings.
