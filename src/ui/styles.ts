@@ -47,6 +47,11 @@ export const APP_CSS = [
   // The status list option sits in the Advanced panel's padding, like its parameter groups.
   ".disclosure .featured-option { margin: 14px; }",
   ".featured-option-label code { color: var(--fg-muted); font-size: 11px; font-weight: 500; }",
+  // The brand's tables are white on the lavender wash; on a white section they turn to the wash,
+  // with lavender hairlines, and a hovered row lifts to white.
+  ".page-section-white .test-table-wrap { background: var(--brand-secondary); }",
+  ".page-section-white .test-table td { border-bottom-color: var(--brand-secondary-strong); }",
+  ".page-section-white .test-table tr:hover td { background: var(--bg); }",
   ".capture-groups { display: grid; gap: 18px; }",
   ".capture-group { display: grid; gap: 10px; }",
   // Both protocols' tables share their column widths; a narrow screen scrolls them sideways. Value
