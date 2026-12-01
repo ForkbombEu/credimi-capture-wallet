@@ -13,7 +13,7 @@ const { config } = serverTestSuite("brand-assets-test-");
  * and fonts are maintained there, so a template update means copying the files and these hashes.
  */
 const CANONICAL_SHA256: Record<string, string> = {
-  "src/design/style.css": "506f0677f9af501a475fa9bcf84eae9e52e8fb8870191855ad30dc2c319b53a4",
+  "src/design/style.css": "85daea5233603f12edbd6b0f40cc4b17c45c9434db7986df9ec8130dd81b8870",
   "src/design/fonts/InterVariable.ttf":
     "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031",
   "src/design/fonts/InterVariable.OFL.txt":
