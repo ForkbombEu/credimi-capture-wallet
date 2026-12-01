@@ -49,8 +49,12 @@ export const APP_CSS = [
   ".featured-option-label code { color: var(--fg-muted); font-size: 11px; font-weight: 500; }",
   ".capture-groups { display: grid; gap: 18px; }",
   ".capture-group { display: grid; gap: 10px; }",
-  ".capture-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin: 0; }",
-  ".capture-list div { padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-muted); }",
+  // Both protocols' tables share their column widths; a narrow screen scrolls them sideways. Value
+  // names and record fields stay on one line; the explanation wraps.
+  ".capture-table { table-layout: fixed; min-width: 960px; }",
+  ".capture-table th:nth-child(1) { width: 22%; } .capture-table th:nth-child(3) { width: 18%; } .capture-table th:nth-child(4) { width: 22%; }",
+  ".capture-table td:first-child, .capture-table td:last-child { white-space: nowrap; }",
+  ".capture-table code { color: var(--fg); font-size: 0.9em; }",
   ".capture-more { display: grid; gap: 14px; margin-top: 48px; }",
   ".capture-more-intro { max-width: 760px; color: var(--fg-muted); font-size: 15px; line-height: 1.55; }",
   ".capture-more-intro code, .capture-more-list code { color: var(--fg); font-size: 0.9em; }",

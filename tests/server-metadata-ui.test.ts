@@ -474,7 +474,6 @@ describe("capture issuer server", () => {
     expect(response.text).toContain(
       'id="captured-values-title">Captured values</h2><span class="count-chip">11</span>',
     );
-    expect(response.text).toContain("<dt>wallet_notification</dt>");
     expect(response.text).toContain(
       '<h3 class="subsection-heading" id="capture-more-title">Also recorded</h3>',
     );
@@ -482,20 +481,23 @@ describe("capture issuer server", () => {
     expect(response.text.match(/<h3 class="subsection-heading">OpenID4VCI<\/h3>/g)).toHaveLength(2);
     expect(response.text.match(/<h3 class="subsection-heading">OpenID4VP<\/h3>/g)).toHaveLength(2);
     expect(response.text).toContain('<span class="subsection-heading">Credential</span>');
-    for (const value of [
+    // Each captured value is a table row, in the session pages' order, naming its record field.
+    expect(
+      Array.from(response.text.matchAll(/<tr><td><code>([^<]+)<\/code><\/td>/g), ([, v]) => v),
+    ).toEqual([
       "client_id",
       "redirect_uri",
       "wallet_jwks",
       "dpop_jwk",
+      "wallet_notification",
       "authorization_request",
       "request_uri_payload",
       "wallet_response",
       "presentation_response_decrypted",
       "decoded_presentations",
       "presentation_validation",
-    ]) {
-      expect(response.text).toContain(`<dt>${value}</dt>`);
-    }
+    ]);
+    expect(response.text).toContain("<td><code>observed.wallet_jwks</code></td></tr>");
     // No placeholder: the credential select opens on the first issuer's first credential.
     expect(response.text).toContain('<select data-credential-picker autocomplete="off"><optgroup');
     expect(response.text).toContain('data-param="status_list_enabled"');

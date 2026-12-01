@@ -323,6 +323,115 @@ function linkCardHtml(label: string, href: string): string {
     : `<article class="link-card">${body}</article>`;
 }
 
+/** One captured value: its name on the session page, what it is, where from, and its record field. */
+interface CapturedValueRow {
+  readonly name: string;
+  /** HTML, so it may carry code; no dynamic text. */
+  readonly meaningHtml: string;
+  readonly sourceHtml: string;
+  readonly field: string;
+}
+
+const OPENID4VCI_CAPTURED_VALUES: readonly CapturedValueRow[] = [
+  {
+    name: "client_id",
+    meaningHtml: "The wallet’s OAuth client identifier.",
+    sourceHtml: "Pushed Authorization Request body",
+    field: "observed.client_id",
+  },
+  {
+    name: "redirect_uri",
+    meaningHtml: "Where the wallet asks to be sent back after authorization.",
+    sourceHtml: "Pushed Authorization Request body",
+    field: "observed.redirect_uri",
+  },
+  {
+    name: "wallet_jwks",
+    meaningHtml:
+      "The public keys the credential is bound to, as Credo-TS verified them, and which proof header fields carried them.",
+    sourceHtml: "Credential Request proofs: <code>jwt</code> or <code>attestation</code>",
+    field: "observed.wallet_jwks",
+  },
+  {
+    name: "dpop_jwk",
+    meaningHtml:
+      "The key the wallet binds its tokens to, with its thumbprint. Stays pending when the wallet does not use DPoP.",
+    sourceHtml: "<code>DPoP</code> header of the wallet’s requests",
+    field: "observed.dpop_jwk",
+  },
+  {
+    name: "wallet_notification",
+    meaningHtml:
+      "The outcome the wallet reports for the issued credential: <code>credential_accepted</code>, <code>credential_failure</code>, or <code>credential_deleted</code>. Sending it is optional for the wallet.",
+    sourceHtml: "Notification Request",
+    field: "notifications",
+  },
+];
+
+const OPENID4VP_CAPTURED_VALUES: readonly CapturedValueRow[] = [
+  {
+    name: "authorization_request",
+    meaningHtml:
+      "The Request Object the verifier sends the wallet: its DCQL query, nonce, and response mode. The verifier’s side, shown so the wallet’s answer can be read against it.",
+    sourceHtml: "Built when the session starts",
+    field: "authorization_request",
+  },
+  {
+    name: "request_uri_payload",
+    meaningHtml:
+      "What the wallet posts when it fetches the request: its <code>wallet_metadata</code> and <code>wallet_nonce</code>. A Digital Credentials API session shows <code>dc_api</code> instead.",
+    sourceHtml: "Request URI, when <code>request_uri_method</code> is <code>post</code>",
+    field: "observed.request_uri_payload",
+  },
+  {
+    name: "wallet_response",
+    meaningHtml:
+      "The Authorization Response exactly as the wallet sent it, with its <code>vp_token</code>, encrypted when the response mode asks for it.",
+    sourceHtml: "Authorization Response",
+    field: "observed.wallet_response",
+  },
+  {
+    name: "presentation_response_decrypted",
+    meaningHtml: "The same response after the verifier decrypted it.",
+    sourceHtml: "Encrypted response modes",
+    field: "raw.presentation_response_decrypted",
+  },
+  {
+    name: "decoded_presentations",
+    meaningHtml: "The claims each verified presentation disclosed, decoded by Credo-TS.",
+    sourceHtml: "Verified <code>vp_token</code>",
+    field: "decoded_presentations",
+  },
+  {
+    name: "presentation_validation",
+    meaningHtml:
+      "The verifier’s checks: <code>vp_token</code> format, nonce, holder binding, DCQL match, transaction data, and the errors found.",
+    sourceHtml: "Verifier checks",
+    field: "checks",
+  },
+];
+
+function capturedValuesTableHtml(protocol: string, rows: readonly CapturedValueRow[]): string {
+  return [
+    `<section class="capture-group" aria-label="${protocol} captured values">`,
+    `<h3 class="subsection-heading">${protocol}</h3>`,
+    '<div class="test-table-wrap">',
+    '<table class="test-table capture-table">',
+    "<thead><tr><th>Value</th><th>What it is</th><th>Captured from</th><th>Session record field</th></tr></thead>",
+    "<tbody>",
+    rows
+      .map(
+        (row) =>
+          `<tr><td><code>${row.name}</code></td><td>${row.meaningHtml}</td><td>${row.sourceHtml}</td><td><code>${row.field}</code></td></tr>`,
+      )
+      .join(""),
+    "</tbody>",
+    "</table>",
+    "</div>",
+    "</section>",
+  ].join("");
+}
+
 /**
  * The values each session page shows beside its QR code, then what a session records beyond them;
  * the last section. The fields named here are the session pages' and the session records'.
@@ -335,33 +444,15 @@ function capturedValuesHtml(): string {
       tag: "h2",
       id: "captured-values-title",
       title: "Captured values",
-      aside: '<span class="count-chip">11</span>',
+      aside: `<span class="count-chip">${OPENID4VCI_CAPTURED_VALUES.length + OPENID4VP_CAPTURED_VALUES.length}</span>`,
       paragraphsHtml: [
-        "The values each session page shows live beside its QR code, as the wallet sends them. They are a summary: every session records the whole flow, listed below.",
+        "While a session runs, its page shows these values live beside the QR code, each one as soon as the wallet sends it, so you can see what a wallet sends without reading logs. A value the wallet has not sent yet reads <code>pending</code>.",
+        "Each one is also a field of the session’s record, named in the last column. The record holds the whole flow; what it adds is listed under Also recorded.",
       ],
     }),
     '<div class="capture-groups">',
-    '<section class="capture-group" aria-label="OpenID4VCI captured values">',
-    '<h3 class="subsection-heading">OpenID4VCI</h3>',
-    '<dl class="capture-list">',
-    "<div><dt>client_id</dt><dd>Wallet OAuth client identifier</dd></div>",
-    "<div><dt>redirect_uri</dt><dd>Wallet authorization callback</dd></div>",
-    "<div><dt>wallet_jwks</dt><dd>Holder-binding public key from proof headers</dd></div>",
-    "<div><dt>dpop_jwk</dt><dd>DPoP public key when present</dd></div>",
-    "<div><dt>wallet_notification</dt><dd>Issuance outcome the wallet reports, when it sends one</dd></div>",
-    "</dl>",
-    "</section>",
-    '<section class="capture-group" aria-label="OpenID4VP captured values">',
-    '<h3 class="subsection-heading">OpenID4VP</h3>',
-    '<dl class="capture-list">',
-    "<div><dt>authorization_request</dt><dd>Verifier request object sent to the wallet</dd></div>",
-    "<div><dt>request_uri_payload</dt><dd>Wallet payload when request_uri_method is post</dd></div>",
-    "<div><dt>wallet_response</dt><dd>Wallet presentation response including vp_token</dd></div>",
-    "<div><dt>presentation_response_decrypted</dt><dd>Decrypted wallet presentation response</dd></div>",
-    "<div><dt>decoded_presentations</dt><dd>Credo-decoded claims from verified presentations</dd></div>",
-    "<div><dt>presentation_validation</dt><dd>Verifier checks for nonce, holder binding, and DCQL matching</dd></div>",
-    "</dl>",
-    "</section>",
+    capturedValuesTableHtml("OpenID4VCI", OPENID4VCI_CAPTURED_VALUES),
+    capturedValuesTableHtml("OpenID4VP", OPENID4VP_CAPTURED_VALUES),
     "</div>",
     '<section class="capture-more" aria-labelledby="capture-more-title">',
     '<h3 class="subsection-heading" id="capture-more-title">Also recorded</h3>',
