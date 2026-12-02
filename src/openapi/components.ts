@@ -584,6 +584,18 @@ export function components(issuerIds: readonly string[]): JsonRecord {
           },
         },
       },
+      FcafIssuerCatalogueEntry: {
+        type: "object",
+        required: ["issuer_configuration_id", "credential_configuration_ids"],
+        properties: {
+          issuer_configuration_id: { type: "string" },
+          credential_configuration_ids: {
+            type: "array",
+            items: { type: "string" },
+          },
+        },
+        additionalProperties: false,
+      },
       SessionCredentialDefinition: {
         type: "object",
         description:

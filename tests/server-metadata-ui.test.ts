@@ -17,7 +17,7 @@ import {
 } from "../src/credentials/catalogue.js";
 import { PID_MDOC_DOCTYPE, PID_SD_JWT_VCT } from "../src/credentials/definitions.js";
 import { createApp } from "../src/server/app.js";
-import type { JsonRecord, Oid4vciHttpRequestCapture } from "../src/types.js";
+import type { CredentialProofPolicy, JsonRecord, Oid4vciHttpRequestCapture } from "../src/types.js";
 import { getJson, postJson } from "./support/http.js";
 import { type JwksResponse, serverTestSuite } from "./support/server.js";
 const {
@@ -257,6 +257,29 @@ describe("capture issuer server", () => {
     expect((await request(app).get("/.well-known/oauth-authorization-server")).status).toBe(404);
     expect((await request(app).get("/credential")).status).toBe(404);
     expect((await request(app).post("/token")).status).toBe(404);
+  });
+
+  it("lists the FCAF issuers with position-aligned credential configuration IDs", async () => {
+    const app = createApp(config);
+    const credentialIds = (proofPolicy: CredentialProofPolicy) => [
+      sdJwtCredentialConfigurationId(config, proofPolicy),
+      mdocCredentialConfigurationId(config, proofPolicy),
+      degreeSdJwtCredentialConfigurationId(config, proofPolicy),
+      numericSdJwtCredentialConfigurationId(config, proofPolicy),
+      domesticPidCredentialConfigurationId("dc+sd-jwt", proofPolicy),
+      domesticPidCredentialConfigurationId("mso_mdoc", proofPolicy),
+    ];
+
+    expect(await getJson<JsonRecord[]>(app, "/fcaf")).toEqual([
+      {
+        issuer_configuration_id: conformingIssuerId,
+        credential_configuration_ids: credentialIds("key-attestation-required"),
+      },
+      {
+        issuer_configuration_id: jwtOnlyIssuerId,
+        credential_configuration_ids: credentialIds("jwt-proof"),
+      },
+    ]);
   });
 
   it("partitions otherwise identical PID metadata by proof policy", async () => {

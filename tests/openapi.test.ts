@@ -41,6 +41,7 @@ const allOnPathKeys = [
   "/issuers/{issuerConfigurationId}/credential-jwks.json",
   "/oid4vci/requests",
   "/issuers",
+  "/fcaf",
   "/integrations/attestbook/status",
   "/integrations/attestbook/webhook",
   "/integrations/attestbook/sync",

@@ -78,3 +78,8 @@ export interface IssuerCatalogueEntry {
   readonly warning?: string;
   readonly credential_configuration_ids: readonly string[];
 }
+
+export interface FcafIssuerCatalogueEntry {
+  readonly issuer_configuration_id: IssuerConfigurationId;
+  readonly credential_configuration_ids: readonly string[];
+}

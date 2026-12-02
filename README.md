@@ -109,6 +109,7 @@ The interactive API reference is available at `$BASE_URL/docs`. It uses Stopligh
 Common REST API endpoints are:
 * Health: `/healthz`
 * Issuer catalogue: `/issuers`
+* FCAF issuer catalogue: `/fcaf`
 * Credential Issuer well-known:
   `/.well-known/openid-credential-issuer/issuers/{issuerConfigurationId}`
 * Authorization server well-known:

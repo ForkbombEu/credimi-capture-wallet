@@ -2,7 +2,8 @@ import { timingSafeEqual } from "node:crypto";
 import type { Express } from "express";
 import { sha256Hex } from "../../attestbook/digest.js";
 import { attestbookIntegration } from "../../attestbook/integration.js";
-import { issuerCatalogue } from "../../configurations/registry.js";
+import { fcafIssuerCatalogue, issuerCatalogue } from "../../configurations/registry.js";
+import type { IssuerConfiguration } from "../../configurations/types.js";
 import { credoOpenId4VciIssuer } from "../../openid4vci/credo-issuer.js";
 import type { ServerContext } from "../context.js";
 import { issuerCredentialRegistry } from "../issuance-session-input.js";
@@ -12,12 +13,15 @@ export function registerDiscoveryRoutes(app: Express, ctx: ServerContext): void 
 
   app.get("/issuers", async (_req, res, next) => {
     try {
-      const registry = await issuerCredentialRegistry(config, store);
-      res.json(
-        issuerCatalogue(config, (issuer) =>
-          registry.credentialsForIssuer(issuer).map((credential) => credential.id),
-        ),
-      );
+      res.json(issuerCatalogue(config, await servedCredentialIds(ctx)));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/fcaf", async (_req, res, next) => {
+    try {
+      res.json(fcafIssuerCatalogue(config, await servedCredentialIds(ctx)));
     } catch (error) {
       next(error);
     }
@@ -64,4 +68,12 @@ export function registerDiscoveryRoutes(app: Express, ctx: ServerContext): void 
       return next(error);
     }
   });
+}
+
+/** The credential configuration IDs each issuer serves, as its metadata advertises them. */
+async function servedCredentialIds(
+  ctx: ServerContext,
+): Promise<(issuer: IssuerConfiguration) => readonly string[]> {
+  const registry = await issuerCredentialRegistry(ctx.config, ctx.store);
+  return (issuer) => registry.credentialsForIssuer(issuer).map((credential) => credential.id);
 }

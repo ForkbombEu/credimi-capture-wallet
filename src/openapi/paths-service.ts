@@ -154,6 +154,21 @@ export function serviceDiscoveryPaths(issuerConfigurationIdParameter: JsonRecord
         },
       },
     },
+    "/fcaf": {
+      get: {
+        tags: ["Service"],
+        operationId: "fcafIssuerCatalogue",
+        summary: "List the FCAF-usable issuers and their credential configurations",
+        description:
+          "Each issuer lists its credential configuration IDs in the same order, so one position names the same credential (PID SD-JWT VC, PID mdoc, ...) in every entry.",
+        responses: {
+          "200": response("FCAF issuer catalogue.", {
+            type: "array",
+            items: { $ref: "#/components/schemas/FcafIssuerCatalogueEntry" },
+          }),
+        },
+      },
+    },
     "/integrations/attestbook/status": {
       get: {
         tags: ["Service"],

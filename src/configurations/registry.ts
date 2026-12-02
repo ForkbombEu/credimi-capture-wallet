@@ -5,6 +5,7 @@ import { euPidJwtKeyAttestation } from "./eu-pid-jwt-key-attestation/index.js";
 import { euPidJwtProofOnly } from "./eu-pid-jwt-proof-only/index.js";
 import { resolveIssuerConfiguration } from "./resolve-urls.js";
 import type {
+  FcafIssuerCatalogueEntry,
   IssuerCatalogueEntry,
   IssuerConfiguration,
   IssuerConfigurationId,
@@ -78,4 +79,27 @@ export function issuerCatalogue(
     ...(issuer.display.warning ? { warning: issuer.display.warning } : {}),
     credential_configuration_ids: credentialIds(issuer),
   }));
+}
+
+/** The issuer configurations a conformance (FCAF) run can target, in catalogue order. */
+const FCAF_ISSUER_CONFIGURATION_IDS: readonly IssuerConfigurationId[] = [
+  "eu-pid-device-bound",
+  "eu-pid-jwt-proof-only",
+];
+
+/**
+ * The FCAF-usable issuers and their credential configuration IDs. Each issuer's static catalogue
+ * lists the same credentials in the same order, so one position names the same credential in
+ * every entry.
+ */
+export function fcafIssuerCatalogue(
+  config: AppConfig,
+  credentialIds: (configuration: IssuerConfiguration) => readonly string[],
+): readonly FcafIssuerCatalogueEntry[] {
+  return resolvedIssuerConfigurations(config)
+    .filter((issuer) => FCAF_ISSUER_CONFIGURATION_IDS.includes(issuer.id))
+    .map((issuer) => ({
+      issuer_configuration_id: issuer.id,
+      credential_configuration_ids: credentialIds(issuer),
+    }));
 }
