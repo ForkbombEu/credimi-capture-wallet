@@ -1,4 +1,4 @@
-import type { JsonRecord } from "../types.js";
+import type { AppConfig, JsonRecord } from "../types.js";
 import { response } from "./common.js";
 
 export function healthAndCredentialIssuerPaths(
@@ -56,7 +56,10 @@ export function healthAndCredentialIssuerPaths(
   };
 }
 
-export function serviceDiscoveryPaths(issuerConfigurationIdParameter: JsonRecord): JsonRecord {
+export function serviceDiscoveryPaths(
+  config: AppConfig,
+  issuerConfigurationIdParameter: JsonRecord,
+): JsonRecord {
   return {
     "/.well-known/oauth-authorization-server/issuers/{issuerConfigurationId}": {
       get: {
@@ -154,21 +157,25 @@ export function serviceDiscoveryPaths(issuerConfigurationIdParameter: JsonRecord
         },
       },
     },
-    "/fcaf": {
-      get: {
-        tags: ["Service"],
-        operationId: "fcafIssuerCatalogue",
-        summary: "List the FCAF-usable issuers and their credential configurations",
-        description:
-          "Each issuer lists its credential configuration IDs in the same order, so one position names the same credential (PID SD-JWT VC, PID mdoc, ...) in every entry.",
-        responses: {
-          "200": response("FCAF issuer catalogue.", {
-            type: "array",
-            items: { $ref: "#/components/schemas/FcafIssuerCatalogueEntry" },
-          }),
-        },
-      },
-    },
+    ...(config.fcaf_scenarios_enabled
+      ? {
+          "/fcaf": {
+            get: {
+              tags: ["Service"],
+              operationId: "fcafIssuerCatalogue",
+              summary: "List the FCAF-usable issuers and their credential configurations",
+              description:
+                "Available only with FCAF_SCENARIOS_ENABLED=true. Each issuer lists its credential configuration IDs in the same order, so one position names the same credential (PID SD-JWT VC, PID mdoc, ...) in every entry.",
+              responses: {
+                "200": response("FCAF issuer catalogue.", {
+                  type: "array",
+                  items: { $ref: "#/components/schemas/FcafIssuerCatalogueEntry" },
+                }),
+              },
+            },
+          },
+        }
+      : {}),
     "/integrations/attestbook/status": {
       get: {
         tags: ["Service"],

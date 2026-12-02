@@ -260,7 +260,8 @@ describe("capture issuer server", () => {
   });
 
   it("lists the FCAF issuers with position-aligned credential configuration IDs", async () => {
-    const app = createApp(config);
+    expect((await request(createApp(config)).get("/fcaf")).status).toBe(404);
+    const app = createApp({ ...config, fcaf_scenarios_enabled: true });
     const credentialIds = (proofPolicy: CredentialProofPolicy) => [
       sdJwtCredentialConfigurationId(config, proofPolicy),
       mdocCredentialConfigurationId(config, proofPolicy),

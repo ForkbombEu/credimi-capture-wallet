@@ -109,7 +109,7 @@ The interactive API reference is available at `$BASE_URL/docs`. It uses Stopligh
 Common REST API endpoints are:
 * Health: `/healthz`
 * Issuer catalogue: `/issuers`
-* FCAF issuer catalogue: `/fcaf`
+* FCAF issuer catalogue (with `FCAF_SCENARIOS_ENABLED=true`): `/fcaf`
 * Credential Issuer well-known:
   `/.well-known/openid-credential-issuer/issuers/{issuerConfigurationId}`
 * Authorization server well-known:
@@ -1190,12 +1190,12 @@ From env file `.env`, that is loaded automatically when present, you can set:
 - `FCAF_SCENARIOS_ENABLED`: enables the FCAF scenario inputs that deliberately produce malformed
   protocol material, unredacted evidence, or test-only state changes: `request_mutation`,
   `request_behavior`, `response_scenario`, a non-`valid` `status_reference`,
-  `evidence_mode: "full"`, `issuance_response_scenario`, `offer_mutation`, and
-  `POST /sessions/{sessionId}/status`. Defaults to `false`, so an ordinary deployment refuses them
-  with `request_mutation_not_enabled`, `request_behavior_not_enabled`,
-  `response_scenario_not_enabled`, `status_reference_not_enabled`, `evidence_mode_not_enabled`,
-  `issuance_response_scenario_not_enabled`, `offer_mutation_not_enabled`, or
-  `status_update_not_enabled`.
+  `evidence_mode: "full"`, `issuance_response_scenario`, `offer_mutation`,
+  `POST /sessions/{sessionId}/status`, and the `GET /fcaf` issuer catalogue. Defaults to `false`,
+  so an ordinary deployment refuses them with `request_mutation_not_enabled`,
+  `request_behavior_not_enabled`, `response_scenario_not_enabled`, `status_reference_not_enabled`,
+  `evidence_mode_not_enabled`, `issuance_response_scenario_not_enabled`,
+  `offer_mutation_not_enabled`, or `status_update_not_enabled`, and does not serve `/fcaf`.
 - `OID4VCI_NOTIFICATIONS_ENABLED`: enables the OpenID4VCI 1.0 Notification Endpoint on every
   enabled Credential Issuer: `notification_endpoint` in its metadata, a `notification_id` in each
   successful Credential Response, and `POST /issuers/{issuerConfigurationId}/notification`. See

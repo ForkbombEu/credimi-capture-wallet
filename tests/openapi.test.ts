@@ -19,6 +19,7 @@ const conditionalPathKeys = {
   attestbookWebhook: "/integrations/attestbook/webhook",
   attestbookSync: "/integrations/attestbook/sync",
   notification: "/issuers/{issuerConfigurationId}/notification",
+  fcaf: "/fcaf",
 } as const;
 
 const baseTagNames = [
@@ -78,6 +79,7 @@ type Flags = {
   federation: boolean;
   attestbook: boolean;
   notifications: boolean;
+  fcafScenarios: boolean;
 };
 
 function configFor(flags: Flags, issuerBaseUrl = "https://capture.example.test"): AppConfig {
@@ -100,6 +102,7 @@ function configFor(flags: Flags, issuerBaseUrl = "https://capture.example.test")
           allowed_schema_origins: [],
         },
     oid4vci_notifications_enabled: flags.notifications,
+    fcaf_scenarios_enabled: flags.fcafScenarios,
   };
 }
 
@@ -123,16 +126,54 @@ function expectedPathKeys(flags: Flags): string[] {
     if (path === conditionalPathKeys.attestbookWebhook) return flags.attestbook;
     if (path === conditionalPathKeys.attestbookSync) return flags.attestbook;
     if (path === conditionalPathKeys.notification) return flags.notifications;
+    if (path === conditionalPathKeys.fcaf) return flags.fcafScenarios;
     return true;
   });
 }
 
 const flagCases: Array<Flags & { name: string }> = [
-  { name: "all flags disabled", federation: false, attestbook: false, notifications: false },
-  { name: "federation only", federation: true, attestbook: false, notifications: false },
-  { name: "Attestbook only", federation: false, attestbook: true, notifications: false },
-  { name: "notifications only", federation: false, attestbook: false, notifications: true },
-  { name: "all flags enabled", federation: true, attestbook: true, notifications: true },
+  {
+    name: "all flags disabled",
+    federation: false,
+    attestbook: false,
+    notifications: false,
+    fcafScenarios: false,
+  },
+  {
+    name: "federation only",
+    federation: true,
+    attestbook: false,
+    notifications: false,
+    fcafScenarios: false,
+  },
+  {
+    name: "Attestbook only",
+    federation: false,
+    attestbook: true,
+    notifications: false,
+    fcafScenarios: false,
+  },
+  {
+    name: "notifications only",
+    federation: false,
+    attestbook: false,
+    notifications: true,
+    fcafScenarios: false,
+  },
+  {
+    name: "FCAF scenarios only",
+    federation: false,
+    attestbook: false,
+    notifications: false,
+    fcafScenarios: true,
+  },
+  {
+    name: "all flags enabled",
+    federation: true,
+    attestbook: true,
+    notifications: true,
+    fcafScenarios: true,
+  },
 ];
 
 describe("OpenAPI feature-dependent structure", () => {
@@ -143,6 +184,7 @@ describe("OpenAPI feature-dependent structure", () => {
     const conditionalKeys: readonly string[] = Object.values(conditionalPathKeys);
     const expectedConditionalKeys = [
       ...(flags.federation ? [conditionalPathKeys.federation] : []),
+      ...(flags.fcafScenarios ? [conditionalPathKeys.fcaf] : []),
       ...(flags.attestbook
         ? [conditionalPathKeys.attestbookWebhook, conditionalPathKeys.attestbookSync]
         : []),
@@ -215,7 +257,7 @@ describe("OpenAPI feature-dependent structure", () => {
 
   it("keeps the all-on tag and path order stable", () => {
     const document = openApiDocument(
-      configFor({ federation: true, attestbook: true, notifications: true }),
+      configFor({ federation: true, attestbook: true, notifications: true, fcafScenarios: true }),
     );
 
     expect((document.tags as unknown[]).map((tag) => (tag as JsonRecord).name)).toEqual([
@@ -230,7 +272,7 @@ describe("OpenAPI feature-dependent structure", () => {
 describe("OpenAPI HTTP surface", () => {
   it("serves the configured document from GET /openapi.json", async () => {
     const config = configFor(
-      { federation: false, attestbook: false, notifications: false },
+      { federation: false, attestbook: false, notifications: false, fcafScenarios: false },
       "https://wallet.example.test",
     );
     const response = await request(createApp(config)).get("/openapi.json");
@@ -241,7 +283,12 @@ describe("OpenAPI HTTP surface", () => {
   });
 
   it("serves the interactive docs page pointing at the OpenAPI document", async () => {
-    const config = configFor({ federation: false, attestbook: false, notifications: false });
+    const config = configFor({
+      federation: false,
+      attestbook: false,
+      notifications: false,
+      fcafScenarios: false,
+    });
     const response = await request(createApp(config)).get("/docs");
 
     expect(response.status).toBe(200);

@@ -62,7 +62,7 @@ export function openApiDocument(config: AppConfig): JsonRecord {
     paths: {
       ...healthAndCredentialIssuerPaths(issuerConfigurationIdParameter),
       ...federationPaths(config, issuerConfigurationIdParameter),
-      ...serviceDiscoveryPaths(issuerConfigurationIdParameter),
+      ...serviceDiscoveryPaths(config, issuerConfigurationIdParameter),
       ...attestbookPaths(config),
       ...issuanceSessionPaths(),
       ...presentationPaths(),

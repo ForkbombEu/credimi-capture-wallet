@@ -19,13 +19,17 @@ export function registerDiscoveryRoutes(app: Express, ctx: ServerContext): void 
     }
   });
 
-  app.get("/fcaf", async (_req, res, next) => {
-    try {
-      res.json(fcafIssuerCatalogue(config, await servedCredentialIds(ctx)));
-    } catch (error) {
-      next(error);
-    }
-  });
+  // Test-only FCAF issuer catalogue, served like every other FCAF scenario input only when the
+  // deployment opts in.
+  if (config.fcaf_scenarios_enabled) {
+    app.get("/fcaf", async (_req, res, next) => {
+      try {
+        res.json(fcafIssuerCatalogue(config, await servedCredentialIds(ctx)));
+      } catch (error) {
+        next(error);
+      }
+    });
+  }
 
   app.get("/integrations/attestbook/status", async (_req, res, next) => {
     try {
