@@ -149,7 +149,9 @@ describe("OpenID4VP over the Digital Credentials API", () => {
 
     expect(page.status).toBe(200);
     expect(page.headers["cache-control"]).toBe("no-store");
-    expect(page.text).toContain(">Present credential</button>");
+    expect(page.text).toContain(
+      '<button class="btn btn-primary btn-lg" id="dc-api-present" type="button" autofocus>Present credential</button>',
+    );
     expect(page.text).toContain(session.dc_api_request.data.request as string);
     expect(page.text).toContain('button.addEventListener("click"');
     expect(page.text).toContain(

@@ -163,7 +163,9 @@ export function dcApiPresentationPage(options: DcApiPresentationPageOptions): st
       blocked
         ? `<p class="qr-guidance" id="dc-api-status">${escapeHtml(notice)}</p>`
         : [
-            '<button class="btn btn-primary btn-lg" id="dc-api-present" type="button">Present credential</button>',
+            // Focused on load so a single Enter presents: keyboard users, and automation on browsers
+            // that hide page content from accessibility tooling, need not tab through the page.
+            '<button class="btn btn-primary btn-lg" id="dc-api-present" type="button" autofocus>Present credential</button>',
             '<p class="qr-guidance" id="dc-api-status">Press the button to let your wallet answer the request.</p>',
             '<pre class="metadata-json" id="dc-api-detail"></pre>',
           ].join(""),
