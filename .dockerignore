@@ -1,0 +1,11 @@
+.git
+.env
+.agents
+.claude
+.worktrees
+node_modules
+data
+dist
+graft
+tests
+docs

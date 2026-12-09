@@ -96,6 +96,23 @@ started below its `/issuers/` prefix. You can select your port using
 PORT=22000 pnpm dev
 ```
 
+To run it as a container, for example on Coolify, build the `Dockerfile`. It runs `init` then
+`serve` on every start; `init` only provisions missing material, so restarts keep the keys.
+
+```sh
+docker build -t capture-services .
+docker run -p 8080:8080 -v capture-data:/data \
+  -e SERVICES_BASE_URL=https://issuer.example.test capture-services
+```
+
+- `SERVICES_BASE_URL` is required: the public HTTPS origin, used by the first `init` only (it is
+  then kept in `/data/config.yaml`).
+- `/data` must be a persistent volume; without it every redeploy creates new issuer and verifier
+  keys and certificates.
+- Run a single replica: sessions and captured evidence are in memory and are lost on restart.
+- Other variables (`STATUS_LIST_*`, `PUBLIC_BASE_URL`, feature flags) are set as container
+  environment variables; `.env` is not copied into the image. The image checks `GET /healthz`.
+
 **[🔝 back to top](#toc)**
 
 ---
