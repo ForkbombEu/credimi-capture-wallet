@@ -4,6 +4,8 @@ export type IssuerConfigurationId =
   | "eu-pid-device-bound"
   | "eu-pid-jwt-key-attestation"
   | "eu-pid-jwt-proof-only"
+  | "eu-pid-device-bound-batch"
+  | "eu-pid-jwt-proof-only-batch"
   | "attestbook-experimental";
 
 type IssuerCompliance = "eudi-pid-device-bound" | "deliberately-nonconforming" | "experimental";
@@ -37,6 +39,11 @@ export interface IssuerConfiguration {
   readonly staticCredentialVcts?: readonly string[];
   /** Present when the issuer also serves credentials compiled from Attestbook rulebooks. */
   readonly importsAttestbookCredentials?: true;
+  /**
+   * Maximum `proofs` array size in one Credential Request, advertised as
+   * `batch_credential_issuance.batch_size` (OpenID4VCI 1.0 Section 12.2.4). Absent: no batch.
+   */
+  readonly batchSize?: number;
 }
 
 interface ResolvedIssuerEndpoints {

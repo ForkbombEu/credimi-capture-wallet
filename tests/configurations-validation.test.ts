@@ -111,6 +111,11 @@ const validationCases = [
     message:
       "Issuer 'eu-pid-device-bound' imports Attestbook credentials outside the Attestbook feature",
   },
+  ...[1, 2.5].map((batchSize) => ({
+    name: `a batch size of ${batchSize}`,
+    configurations: [{ ...euPidDeviceBound, batchSize }],
+    message: "Issuer 'eu-pid-device-bound' batch size must be an integer of 2 or greater",
+  })),
 ] satisfies readonly ValidationCase[];
 
 describe("issuer configuration validation", () => {

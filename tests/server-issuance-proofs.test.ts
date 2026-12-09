@@ -229,6 +229,73 @@ describe("capture issuer server", () => {
     expect(typeof decoded.prettyClaims.kg).toBe("number");
   });
 
+  it("advertises batch issuance and issues one credential per proof up to batch_size", async () => {
+    const app = createApp(config);
+    const batchIssuerId = "eu-pid-jwt-proof-only-batch";
+    const batchMetadata = await getJson<JsonRecord>(
+      app,
+      `/.well-known/openid-credential-issuer/issuers/${batchIssuerId}`,
+    );
+    expect(batchMetadata.batch_credential_issuance).toEqual({ batch_size: 10 });
+    const conformingMetadata = await getJson<JsonRecord>(app, conformingMetadataPath);
+    expect(conformingMetadata).not.toHaveProperty("batch_credential_issuance");
+
+    const issue = async (holderKeys: TestKey[], issuerId: string = batchIssuerId) => {
+      const session = await postJson<SessionCreateResponse>(app, "/sessions", {
+        issuer_configuration_id: issuerId,
+        credential_configuration_id: sdJwtCredentialConfigurationId(config, "jwt-proof"),
+        flow: "pre_authorized_code",
+      });
+      const dpop = await generateEs256Key();
+      const token = await preAuthorizedToken(app, session, dpop, config.issuer_base_url);
+      const nonce = await credentialNonce(app, session.issuer_configuration_id);
+      const credentialPath = issuerProtocolPath(session, "/credential");
+      const audience = `${config.issuer_base_url}/issuers/${issuerId}`;
+      return request(app)
+        .post(credentialPath)
+        .set("authorization", `DPoP ${token.access_token}`)
+        .set("DPoP", await postDpopProof(dpop, credentialPath, token.access_token))
+        .send({
+          credential_configuration_id: session.credential_configuration_id,
+          proofs: {
+            jwt: await Promise.all(
+              holderKeys.map((key) =>
+                credentialProofJwtWithoutKeyAttestation(key, nonce, audience),
+              ),
+            ),
+          },
+        });
+    };
+
+    const holderKeys = await Promise.all([generateEs256Key(), generateEs256Key()]);
+    const batch = await issue(holderKeys);
+    expect(batch.status, batch.text).toBe(200);
+    const credentials = (batch.body as CredentialResponse).credentials;
+    expect(credentials).toHaveLength(2);
+    credentials.forEach(({ credential }, index) => {
+      const decoded = new SdJwtVcService({} as never).fromCompact(credential);
+      expect(decoded.prettyClaims).toMatchObject({
+        vct: PID_SD_JWT_VCT,
+        cnf: { jwk: holderKeys[index]?.publicJwk },
+      });
+    });
+
+    const oversized = await issue(
+      await Promise.all(Array.from({ length: 11 }, () => generateEs256Key())),
+    );
+    expect(oversized.status, oversized.text).toBe(400);
+    expect(oversized.body).toEqual({
+      error: "invalid_credential_request",
+      error_description: "11 key proofs exceed the issuer's batch size of 10",
+    });
+    const unbatched = await issue(holderKeys, jwtOnlyIssuerId);
+    expect(unbatched.status, unbatched.text).toBe(400);
+    expect(unbatched.body).toEqual({
+      error: "invalid_credential_request",
+      error_description: "2 key proofs exceed the issuer's batch size of 1",
+    });
+  });
+
   it.each(["dc+sd-jwt", "mso_mdoc"] as const)(
     "issues the %s domestic PID with the PID claims and the domestic claim",
     async (format) => {
@@ -611,6 +678,8 @@ describe("capture issuer server", () => {
         conformingIssuerId,
         jwtKeyAttestationIssuerId,
         jwtOnlyIssuerId,
+        "eu-pid-device-bound-batch",
+        "eu-pid-jwt-proof-only-batch",
       ],
     });
     expect(crossIssuerCredential.status).toBe(400);

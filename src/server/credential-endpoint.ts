@@ -15,6 +15,7 @@ import {
   credentialRequestProofNonces,
   credentialRequestProofsCapture,
 } from "../openid4vci/proofs.js";
+import { asRecord } from "../shared/json.js";
 import type { CaptureStore } from "../state.js";
 import type { AppConfig, JsonRecord, Oid4vciHttpRequestCapture, SessionCapture } from "../types.js";
 
@@ -95,6 +96,27 @@ export function pinnedDefinitionMismatch(
     active_version: active?.version ?? null,
   });
   return pinned.version;
+}
+
+/**
+ * Refuses more key proofs than the issuer's advertised `batch_credential_issuance.batch_size`,
+ * or more than one when it advertises none (OpenID4VCI 1.0 Section 12.2.4). Credo-TS checks the
+ * batch size only on the Wallet side. Returns the error description, or null when within bounds.
+ */
+export function batchSizeExceeded(
+  issuer: ResolvedIssuerConfiguration,
+  body: JsonRecord,
+): string | null {
+  const maximum = issuer.batchSize ?? 1;
+  const count = Math.max(
+    0,
+    ...Object.values(asRecord(body.proofs) ?? {}).map((proofs) =>
+      Array.isArray(proofs) ? proofs.length : 1,
+    ),
+  );
+  return count > maximum
+    ? `${count} key proofs exceed the issuer's batch size of ${maximum}`
+    : null;
 }
 
 export async function forwardCredentialRequest(

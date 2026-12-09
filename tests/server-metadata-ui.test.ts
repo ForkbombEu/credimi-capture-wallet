@@ -96,7 +96,13 @@ describe("capture issuer server", () => {
     expect(
       openApi.body.components.schemas.IssuanceSessionRequest.properties.issuer_configuration_id,
     ).toMatchObject({
-      enum: [conformingIssuerId, jwtKeyAttestationIssuerId, jwtOnlyIssuerId],
+      enum: [
+        conformingIssuerId,
+        jwtKeyAttestationIssuerId,
+        jwtOnlyIssuerId,
+        "eu-pid-device-bound-batch",
+        "eu-pid-jwt-proof-only-batch",
+      ],
       default: conformingIssuerId,
     });
     expect(
@@ -232,7 +238,7 @@ describe("capture issuer server", () => {
     }
   });
 
-  it("exposes only the three path-based issuers and removes the legacy root issuer", async () => {
+  it("exposes only the path-based issuers and removes the legacy root issuer", async () => {
     const app = createApp(config);
     const catalogue = await getJson<JsonRecord[]>(app, "/issuers");
 
@@ -251,6 +257,16 @@ describe("capture issuer server", () => {
         id: jwtOnlyIssuerId,
         compliance: "deliberately-nonconforming",
         credential_issuer: `${config.issuer_base_url}${jwtOnlyIssuerPath}`,
+      }),
+      expect.objectContaining({
+        id: "eu-pid-device-bound-batch",
+        compliance: "eudi-pid-device-bound",
+        credential_issuer: `${config.issuer_base_url}/issuers/eu-pid-device-bound-batch`,
+      }),
+      expect.objectContaining({
+        id: "eu-pid-jwt-proof-only-batch",
+        compliance: "deliberately-nonconforming",
+        credential_issuer: `${config.issuer_base_url}/issuers/eu-pid-jwt-proof-only-batch`,
       }),
     ]);
     expect((await request(app).get("/.well-known/openid-credential-issuer")).status).toBe(404);

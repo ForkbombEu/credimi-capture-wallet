@@ -53,5 +53,11 @@ export function validateIssuerConfigurations(configurations: readonly IssuerConf
         `Issuer '${configuration.id}' imports Attestbook credentials outside the Attestbook feature`,
       );
     }
+    if (
+      configuration.batchSize !== undefined &&
+      (!Number.isInteger(configuration.batchSize) || configuration.batchSize < 2)
+    ) {
+      throw new Error(`Issuer '${configuration.id}' batch size must be an integer of 2 or greater`);
+    }
   }
 }

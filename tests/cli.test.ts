@@ -269,6 +269,16 @@ describe("CLI subprocess behaviour", () => {
         credential_jwks_url:
           "https://issuer.example.test/issuers/eu-pid-jwt-proof-only/credential-jwks.json",
       },
+      ...["eu-pid-device-bound-batch", "eu-pid-jwt-proof-only-batch"].map((id) => ({
+        issuer_configuration_id: id,
+        credential_issuer: `https://issuer.example.test/issuers/${id}`,
+        credential_issuer_metadata_url: `https://issuer.example.test/.well-known/openid-credential-issuer/issuers/${id}`,
+        authorization_server_metadata_url: `https://issuer.example.test/.well-known/oauth-authorization-server/issuers/${id}`,
+        upstream_authorization_server: `https://issuer.example.test/authorization-servers/${id}`,
+        upstream_authorization_server_metadata_url: `https://issuer.example.test/.well-known/oauth-authorization-server/authorization-servers/${id}`,
+        authorization_server_jwks_url: `https://issuer.example.test/issuers/${id}/jwks.json`,
+        credential_jwks_url: `https://issuer.example.test/issuers/${id}/credential-jwks.json`,
+      })),
     ]);
   });
 
@@ -297,17 +307,21 @@ describe("CLI subprocess behaviour", () => {
     expect(all.status).toBe(0);
     expect(all.stderr).toBe("");
     const entries = asArray(assertCanonicalJsonOutput(all.stdout));
-    expect(entries).toHaveLength(4);
+    expect(entries).toHaveLength(6);
     expect(entries.map((entry) => asRecord(entry).issuer_configuration_id)).toEqual([
       "eu-pid-device-bound",
       "eu-pid-jwt-key-attestation",
       "eu-pid-jwt-proof-only",
+      "eu-pid-device-bound-batch",
+      "eu-pid-jwt-proof-only-batch",
       "attestbook-experimental",
     ]);
     expect(entries.map((entry) => asRecord(entry).entity_id)).toEqual([
       "https://issuer.example.test/issuers/eu-pid-device-bound",
       "https://issuer.example.test/issuers/eu-pid-jwt-key-attestation",
       "https://issuer.example.test/issuers/eu-pid-jwt-proof-only",
+      "https://issuer.example.test/issuers/eu-pid-device-bound-batch",
+      "https://issuer.example.test/issuers/eu-pid-jwt-proof-only-batch",
       "https://issuer.example.test/issuers/attestbook-experimental",
     ]);
     for (const entry of entries) assertFederationJwks(entry, asRecord(entry).entity_id as string);
@@ -326,11 +340,13 @@ describe("CLI subprocess behaviour", () => {
     expect(all.status).toBe(0);
     expect(all.stderr).toBe("");
     const entries = asArray(assertCanonicalJsonOutput(all.stdout));
-    expect(entries).toHaveLength(3);
+    expect(entries).toHaveLength(5);
     expect(entries.map((entry) => asRecord(entry).entity_id)).toEqual([
       "https://issuer.example.test/issuers/eu-pid-device-bound",
       "https://issuer.example.test/issuers/eu-pid-jwt-key-attestation",
       "https://issuer.example.test/issuers/eu-pid-jwt-proof-only",
+      "https://issuer.example.test/issuers/eu-pid-device-bound-batch",
+      "https://issuer.example.test/issuers/eu-pid-jwt-proof-only-batch",
     ]);
     for (const entry of entries) {
       const record = asRecord(entry);

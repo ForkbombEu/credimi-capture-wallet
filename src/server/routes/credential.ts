@@ -8,6 +8,7 @@ import { errorMessage } from "../../shared/errors.js";
 import type { ServerContext } from "../context.js";
 import type { CredentialRequestBody } from "../credential-endpoint.js";
 import {
+  batchSizeExceeded,
   forwardCredentialRequest,
   interceptCredentialResponse,
   pinnedDefinitionMismatch,
@@ -51,6 +52,13 @@ export function registerCredentialRoutes(app: Express, ctx: ServerContext): void
           error: "invalid_credential_request",
           error_description: `the offer was made under rulebook version ${pinnedVersion}, which is no longer active; request a new offer`,
         });
+    }
+    const batchError = batchSizeExceeded(issuer, requestBody.body);
+    if (batchError) {
+      return res
+        .status(400)
+        .set("Cache-Control", "no-store")
+        .json({ error: "invalid_credential_request", error_description: batchError });
     }
     const identifier = resolveCredentialIdentifier(
       attributed ? store.authorizationDetails.get(attributed.session_id) : undefined,

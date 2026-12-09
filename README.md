@@ -152,7 +152,7 @@ endpoint, and to DPoP proof verification
 ([credo-ts#2998](https://github.com/openwallet-foundation/credo-ts/pull/2998)).
 When initialized with issuer encryption material, the metadata also advertises optional
 Credential Request and Credential Response encryption using `ECDH-ES` and `A256GCM`.
-The service runs three Credo-TS issuer records at all times. Each has its own identifier,
+The service runs five Credo-TS issuer records at all times. Each has its own identifier,
 authorization server, chained auto-approving OAuth server, signing and encryption
 keys, access-token key, and certificate:
 
@@ -161,6 +161,8 @@ keys, access-token key, and certificate:
 | `eu-pid-device-bound` | `/issuers/eu-pid-device-bound` | `jwt` and `attestation`, both with `key_attestations_required: {}` |
 | `eu-pid-jwt-key-attestation` | `/issuers/eu-pid-jwt-key-attestation` | `jwt` only, with `key_attestations_required: {}` |
 | `eu-pid-jwt-proof-only` | `/issuers/eu-pid-jwt-proof-only` | `jwt` without a key-attestation requirement |
+| `eu-pid-device-bound-batch` | `/issuers/eu-pid-device-bound-batch` | as `eu-pid-device-bound`, plus `batch_credential_issuance: {"batch_size": 10}` |
+| `eu-pid-jwt-proof-only-batch` | `/issuers/eu-pid-jwt-proof-only-batch` | as `eu-pid-jwt-proof-only`, plus `batch_credential_issuance: {"batch_size": 10}` |
 
 The device-bound issuer is the default. The JWT-key-attestation issuer offers only the two PID
 formats and forces the Wallet's JWT-with-key-attestation path used by the FCAF Attestation
@@ -168,6 +170,11 @@ Provider cases. For EUDI TS3 JWT proofs that omit `jwk` and `kid`, the service v
 signature with `key_attestation.attested_keys[0]`; Credo-TS still verifies the key attestation,
 holder binding, audience, and nonces. The JWT-proof-only issuer is deliberately non-conforming for
 a device-bound EUDI PID and exists for interoperability testing.
+The two `-batch` issuers serve the same credential configurations as their base issuers and
+issue one credential per key proof, up to `batch_size`, all from the same Credential Dataset
+(OpenID4VCI 1.0 Section 3.3.2). Every issuer refuses a Credential Request with more key proofs
+than its `batch_size`, or more than one when it advertises no batch issuance, with
+`400 invalid_credential_request`.
 The legacy root issuer no longer exists.
 
 ### 🪪 OpenID4VCI Issuance Flow
@@ -177,7 +184,8 @@ The legacy root issuer no longer exists.
 
 
 The configured `--credential-configuration-id` is the base for six PID Credential
-Configuration Identifiers across the three issuers. The device-bound and JWT-proof-only issuers
+Configuration Identifiers across the three base issuers; each `-batch` issuer reuses the
+identifiers of its base issuer. The device-bound and JWT-proof-only issuers
 additionally offer fixed degree, numeric, and domestic PID test credential configurations for DCQL
 conformance cases:
 
@@ -294,7 +302,8 @@ cached copy, still showing the credential valid, until the max-age elapses, unle
 with `If-None-Match`. Revoke before the list is first fetched, or allow for that window.
 
 `issuer_configuration_id` is optional and accepts `eu-pid-device-bound`,
-`eu-pid-jwt-key-attestation`, or `eu-pid-jwt-proof-only`. A credential configuration must belong
+`eu-pid-jwt-key-attestation`, `eu-pid-jwt-proof-only`, `eu-pid-device-bound-batch`, or
+`eu-pid-jwt-proof-only-batch`. A credential configuration must belong
 to the selected issuer; the service rejects cross-issuer combinations.
 
 `flow` is optional and defaults to `authorization_code`, whose authorization is
@@ -1152,6 +1161,9 @@ data/issuers/eu-pid-jwt-proof-only/
 ├── issuer-encryption-private-jwk.json
 ├── issuer-private-jwk.json
 └── jwks.json
+
+data/issuers/eu-pid-device-bound-batch/     (same files)
+data/issuers/eu-pid-jwt-proof-only-batch/   (same files)
 
 data/issuers/attestbook-experimental/   (same files; served only with ATTESTBOOK_ENABLED)
 ```

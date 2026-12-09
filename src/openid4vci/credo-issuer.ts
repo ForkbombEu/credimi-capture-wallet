@@ -532,6 +532,7 @@ export class CredoOpenId4VciIssuer {
       dpopSigningAlgValuesSupported: ["ES256"],
       credentialConfigurationsSupported: metadata.credential_configurations_supported as never,
       authorizationServerConfigs: [this.authorizationServerConfig(issuer, credentials)],
+      ...(issuer.batchSize ? { batchCredentialIssuance: { batchSize: issuer.batchSize } } : {}),
     });
     const temporaryAccessTokenKeyId = createdIssuer.resolvedAccessTokenPublicJwk.keyId;
     const accessTokenPrivateJwk = JSON.parse(

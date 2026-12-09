@@ -1,7 +1,9 @@
 import type { AppConfig } from "../types.js";
 import { attestbookExperimental } from "./attestbook-experimental/index.js";
+import { euPidDeviceBoundBatch } from "./eu-pid-device-bound-batch/index.js";
 import { euPidDeviceBound } from "./eu-pid-device-bound/index.js";
 import { euPidJwtKeyAttestation } from "./eu-pid-jwt-key-attestation/index.js";
+import { euPidJwtProofOnlyBatch } from "./eu-pid-jwt-proof-only-batch/index.js";
 import { euPidJwtProofOnly } from "./eu-pid-jwt-proof-only/index.js";
 import { resolveIssuerConfiguration } from "./resolve-urls.js";
 import type {
@@ -18,6 +20,8 @@ export const issuerConfigurations = [
   euPidDeviceBound,
   euPidJwtKeyAttestation,
   euPidJwtProofOnly,
+  euPidDeviceBoundBatch,
+  euPidJwtProofOnlyBatch,
   attestbookExperimental,
 ] as const;
 

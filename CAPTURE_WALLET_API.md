@@ -8,7 +8,7 @@ This is a companion to the machine-readable [OpenAPI document](/openapi.json). T
 
 The base URL is configured by `--issuer-base-url`; production uses `https://capture-wallet.credimi.io`. Paths below are relative to that URL.
 
-- Issuer configuration IDs are `eu-pid-device-bound`, `eu-pid-jwt-key-attestation`, and `eu-pid-jwt-proof-only`, plus `attestbook-experimental` when the opt-in Attestbook integration is enabled (`ATTESTBOOK_ENABLED`).
+- Issuer configuration IDs are `eu-pid-device-bound`, `eu-pid-jwt-key-attestation`, `eu-pid-jwt-proof-only`, `eu-pid-device-bound-batch`, and `eu-pid-jwt-proof-only-batch`, plus `attestbook-experimental` when the opt-in Attestbook integration is enabled (`ATTESTBOOK_ENABLED`).
 - `sessionId` is a UUID returned by a session-creation response.
 - JSON is the default representation unless a route states another media type.
 - Unknown session IDs return `404` with an error object. Invalid protocol input normally returns `400`.
@@ -50,7 +50,7 @@ Identifier. The internal chained OAuth server is not independently federated.
 
 | Field | Values | Default |
 | --- | --- | --- |
-| `issuer_configuration_id` | `eu-pid-device-bound`, `eu-pid-jwt-key-attestation`, `eu-pid-jwt-proof-only` | `eu-pid-device-bound` |
+| `issuer_configuration_id` | `eu-pid-device-bound`, `eu-pid-jwt-key-attestation`, `eu-pid-jwt-proof-only`, `eu-pid-device-bound-batch`, `eu-pid-jwt-proof-only-batch` | `eu-pid-device-bound` |
 | `flow` | `pre_authorized_code`, `authorization_code` | `authorization_code` |
 | `credential_offer_mode` | `credential_offer`, `credential_offer_uri` | `credential_offer` |
 | `credential_configuration_id` | A configuration advertised by the selected issuer metadata | First configuration for the issuer |
@@ -172,6 +172,8 @@ The token endpoint accepts either:
 - `grant_type=authorization_code`, `code`, `code_verifier`, and `redirect_uri`, with optional `client_id`.
 
 The credential request normally uses `application/json` with `credential_configuration_id` and one `proofs.jwt` or `proofs.attestation` entry. For encrypted credential requests, send an `application/jwt` compact JWE; a successful response is then also a compact JWE. A Credential Error Response (any non-2xx status) is never encrypted, as OpenID4VCI 1.0 Section 8.3.1 requires, and keeps its JSON body. The selected issuer's metadata determines supported proof and encryption capabilities.
+
+The `-batch` issuers advertise `batch_credential_issuance: {"batch_size": 10}` (OpenID4VCI 1.0 Section 12.2.4) and return one credential per key proof in `credentials`, in proof order. A Credential Request with more key proofs than the issuer's `batch_size`, or more than one for an issuer without `batch_credential_issuance`, gets `400 invalid_credential_request` before Credo-TS handles it; its proofs are still captured.
 
 Credo enforces the wallet's PKCE: a PAR request without `code_challenge` gets `400 invalid_request`, and a token request whose `code_verifier` does not match gets `400 invalid_grant`. A Credential Request without a valid DPoP-bound access token gets `401`. Time claims of Wallet Attestations, Client Attestation PoPs, and DPoP proofs are checked with a 60-second clock skew.
 
