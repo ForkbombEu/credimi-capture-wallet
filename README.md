@@ -97,7 +97,8 @@ PORT=22000 pnpm dev
 ```
 
 To run it as a container, for example on Coolify, build the `Dockerfile`. It runs `init` then
-`serve` on every start; `init` only provisions missing material, so restarts keep the keys.
+`serve` on every start; `init` only provisions missing material, so restarts keep the keys. The
+image runs the `tsc` output with production dependencies only (no `tsx`/esbuild at runtime).
 
 ```sh
 docker build -t capture-services .
