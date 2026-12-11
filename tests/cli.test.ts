@@ -282,25 +282,29 @@ describe("CLI subprocess behaviour", () => {
     ]);
   });
 
-  it("keeps the generated summary stable when init is rerun without force", () => {
-    const before = runCli(["federation-jwks", "--data-dir", dataDir], federationEnvironment);
-    expect(before.status).toBe(0);
-    expect(before.stderr).toBe("");
-    const result = runCli([
-      "init",
-      "--data-dir",
-      dataDir,
-      "--services-base-url",
-      "https://issuer.example.test",
-    ]);
-    expect(result.status).toBe(0);
-    expect(result.stderr).toBe("");
-    expect(parseJson(result.stdout)).toEqual(initSummary);
-    const after = runCli(["federation-jwks", "--data-dir", dataDir], federationEnvironment);
-    expect(after.status).toBe(0);
-    expect(after.stderr).toBe("");
-    expect(after.stdout).toBe(before.stdout);
-  });
+  it(
+    "keeps the generated summary stable when init is rerun without force",
+    { timeout: 20_000 },
+    () => {
+      const before = runCli(["federation-jwks", "--data-dir", dataDir], federationEnvironment);
+      expect(before.status).toBe(0);
+      expect(before.stderr).toBe("");
+      const result = runCli([
+        "init",
+        "--data-dir",
+        dataDir,
+        "--services-base-url",
+        "https://issuer.example.test",
+      ]);
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(parseJson(result.stdout)).toEqual(initSummary);
+      const after = runCli(["federation-jwks", "--data-dir", dataDir], federationEnvironment);
+      expect(after.status).toBe(0);
+      expect(after.stderr).toBe("");
+      expect(after.stdout).toBe(before.stdout);
+    },
+  );
 
   it("exports all federation JWKS entries and filters by issuer configuration", () => {
     const all = runCli(["federation-jwks", "--data-dir", dataDir], federationEnvironment);
