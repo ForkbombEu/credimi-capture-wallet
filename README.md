@@ -1031,8 +1031,11 @@ ATTESTBOOK_MANAGEMENT_TOKEN=<managementToken> \
 ```
 
 Keep the management token in deployment secrets; the service never needs it. Registration is
-never repeated at startup. Attestbook's own `SUBSCRIPTION_WEBHOOK_SIGNING_KEY` is a different value
-from the per-subscription `webhookSecret`.
+never repeated at startup. For a Coolify deployment whose public URL changed,
+`scripts/attestbook-resubscribe.sh` runs the same steps through the Attestbook and Coolify APIs
+(see its header for the required variables); each run creates a new subscription. Attestbook's
+own `SUBSCRIPTION_WEBHOOK_SIGNING_KEY` is a different value from the per-subscription
+`webhookSecret`.
 
 **Synchronization.** A `rulebook.published` webhook is verified (HMAC-SHA-256 over
 `attestbook.webhook-signing-input@1`, compared in constant time; timestamp within 300 seconds;

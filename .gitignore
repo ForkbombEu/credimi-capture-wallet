@@ -17,6 +17,7 @@ npm-debug.log*
 pnpm-debug.log*
 yarn-debug.log*
 data/
+attestbook-subscription*.json
 *.sqlite
 *.sqlite3
 *.db
