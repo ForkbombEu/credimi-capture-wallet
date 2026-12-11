@@ -17,6 +17,10 @@ FROM base AS deps
 RUN pnpm install --prod --frozen-lockfile
 
 FROM node:26-bookworm-slim
+# Pick up Debian security fixes newer than the base image, and drop the bundled npm (its vendored
+# tar/glob/minimatch carry advisories) since the service runs on node alone.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+  && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 WORKDIR /app
 # package.json marks the compiled output as ESM.
 COPY package.json ./
