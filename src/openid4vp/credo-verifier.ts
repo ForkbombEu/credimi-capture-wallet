@@ -154,17 +154,14 @@ function adjustStoredAuthorizationRequest(
     authorizationRequestPayload?: JsonRecord;
   },
   authorizationRequestJwt: string | undefined,
-  state: unknown,
+  authorizationRequest: JsonRecord,
 ): void {
   if (authorizationRequestJwt) {
     verificationSession.authorizationRequestJwt = authorizationRequestJwt;
-  } else if (state === null) {
-    // An unsigned request leaves Credo holding its own payload, which still carries `state`.
-    const stored = verificationSession.authorizationRequestPayload;
-    if (stored && "state" in stored) {
-      const { state: _state, ...withoutState } = stored;
-      verificationSession.authorizationRequestPayload = withoutState;
-    }
+  } else {
+    // An unsigned request leaves Credo holding its own payload, whose nonce and state differ from
+    // the parameters the wallet receives, so it is replaced by the request this service built.
+    verificationSession.authorizationRequestPayload = authorizationRequest;
   }
 }
 
@@ -334,7 +331,7 @@ export class CredoOpenId4VpVerifier {
     adjustStoredAuthorizationRequest(
       created.verificationSession,
       authorizationRequestJwt,
-      request.state,
+      authorizationRequest,
     );
     const multiSignedRequest =
       requestDelivery === "multisigned"

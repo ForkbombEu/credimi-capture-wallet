@@ -9,6 +9,7 @@ import {
   type VpSessionCreateResponse,
   type VpSessionResponse,
   dcqlForClaims,
+  encryptedAuthorizationResponse,
   sdJwtPresentation,
 } from "./support/presentation.js";
 import {
@@ -241,6 +242,41 @@ describe("capture issuer server", () => {
     expect(deeplink.searchParams.get("client_id")).toBe(session.authorization_request.client_id);
     expect(deeplink.searchParams.has("request")).toBe(false);
     expect(deeplink.searchParams.has("request_uri")).toBe(false);
+  });
+
+  it("verifies a presentation against the nonce sent in a plain redirect_uri request", async () => {
+    const app = createApp(config);
+    const session = await postJson<VpSessionCreateResponse>(app, "/openid4vp/sessions", {
+      client_id_scheme: "redirect_uri",
+      request_delivery: "plain",
+      presentation_request: { dcql_query: dcqlForClaims(["family_name"]) },
+    });
+    const deeplink = new URL(session.deeplink);
+    const presentation = await sdJwtPresentation({
+      credential: await pidSdJwtCredential(),
+      authorizationRequest: {
+        client_id: deeplink.searchParams.get("client_id"),
+        nonce: deeplink.searchParams.get("nonce"),
+      },
+      disclosedClaims: ["family_name"],
+    });
+
+    const response = await request(app)
+      .post(`/openid4vp/sessions/${session.session_id}/response`)
+      .send({
+        response: await encryptedAuthorizationResponse(session.authorization_request, {
+          state: deeplink.searchParams.get("state"),
+          vp_token: { query_0: [presentation] },
+        }),
+      });
+
+    expect(response.status).toBe(200);
+    const capture = await getJson<VpSessionResponse>(
+      app,
+      `/openid4vp/sessions/${session.session_id}`,
+    );
+    expect(capture.status).toBe("presentation_validated");
+    expect(capture.checks).toMatchObject({ nonce_verified: true, errors: [] });
   });
 
   it("creates a decentralized_identifier request signed by the verifier did:web key", async () => {

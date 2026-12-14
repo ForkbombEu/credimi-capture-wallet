@@ -82,6 +82,32 @@ describe("OpenID4VP over the Digital Credentials API", () => {
     });
   });
 
+  it("verifies an unsigned DC API presentation against the nonce sent to the browser", async () => {
+    const app = createApp(dcApiConfig);
+    const session = await dcApiSession(app, {
+      response_mode: "dc_api",
+      request_delivery: "plain",
+    });
+    const presentation = await sdJwtPresentation({
+      credential: await pidSdJwtCredential(),
+      authorizationRequest: session.dc_api_request.data,
+      disclosedClaims: ["family_name"],
+      audience: `origin:${dcApiOrigin}`,
+    });
+
+    const response = await request(app)
+      .post(`/openid4vp/sessions/${session.session_id}/response`)
+      .send({ vp_token: { query_0: [presentation] } });
+
+    expect(response.status).toBe(200);
+    const capture = await getJson<VpSessionResponse>(
+      app,
+      `/openid4vp/sessions/${session.session_id}`,
+    );
+    expect(capture.status).toBe("presentation_validated");
+    expect(capture.checks).toMatchObject({ nonce_verified: true, errors: [] });
+  });
+
   it("does not serve a request_uri for a DC API session", async () => {
     const app = createApp(dcApiConfig);
     const session = await dcApiSession(app);
