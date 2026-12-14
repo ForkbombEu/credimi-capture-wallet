@@ -49,7 +49,7 @@ export interface IndexPageOptions {
 
 export function indexPage(options: IndexPageOptions): string {
   return htmlPage({
-    title: "Wallet Metadata Capture",
+    title: "EUDI test Issuer/Verifier",
     body: [
       launcherTopbarHtml(),
       "<main>",
@@ -220,7 +220,7 @@ function launcherHeroHtml(): string {
     sectionIntroHtml({
       tag: "h1",
       id: "hero-title",
-      title: "Wallet metadata capture",
+      title: "EUDI test Issuer/Verifier",
       paragraphsHtml: [
         "Issue a credential to a wallet, ask for it back, and inspect everything the wallet sent on the way: identifiers, callbacks, proof keys, and its presentation response.",
       ],
@@ -490,7 +490,7 @@ export function launcherTopbarHtml(): string {
     '<div class="topbar-inner">',
     '<a class="topbar-brand" href="/">',
     '<img class="topbar-logo" src="/assets/credimi_logo.svg" alt="Credimi">',
-    '<span class="topbar-project-title">Wallet metadata capture</span>',
+    '<span class="topbar-project-title">EUDI test Issuer/Verifier</span>',
     "</a>",
     '<div class="topbar-actions">',
     '<span class="status-chip status-issuer">ISSUER READY</span>',

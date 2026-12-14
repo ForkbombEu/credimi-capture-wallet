@@ -25,7 +25,7 @@ export function htmlPage({ title, body }: { title: string; body: string }): stri
     credimiExtrasBarTopHtml(),
     body,
     footerHtml(),
-    '<script>console.log("%cWallet metadata capture%c Credimi capture UI", "background:#312060;color:#fff;padding:5px 9px;font-weight:800;border-radius:6px 0 0 6px;", "background:#f1e9f7;color:#22172f;padding:5px 9px;font-weight:700;border-radius:0 6px 6px 0;");</script>',
+    '<script>console.log("%cEUDI test Issuer/Verifier%c Credimi capture UI", "background:#312060;color:#fff;padding:5px 9px;font-weight:800;border-radius:6px 0 0 6px;", "background:#f1e9f7;color:#22172f;padding:5px 9px;font-weight:700;border-radius:0 6px 6px 0;");</script>',
     "</body>",
     "</html>",
   ].join("");

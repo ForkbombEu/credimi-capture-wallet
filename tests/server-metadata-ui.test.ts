@@ -496,7 +496,7 @@ describe("capture issuer server", () => {
     // Every section opens with the same intro: its title over a rule, then a description.
     expect(response.text.match(/<section class="page-section/g)).toHaveLength(2);
     expect(sectionIntroTitles(response.text)).toEqual([
-      "h1#hero-title Wallet metadata capture",
+      "h1#hero-title EUDI test Issuer/Verifier",
       "h2#launcher-title Issue and verify",
       "h2#captured-values-title Captured values",
     ]);
@@ -580,12 +580,12 @@ describe("capture issuer server", () => {
     );
     expect(presentation.authorization_request.dcql_query).toEqual(first.verify.dcql_query);
     expect(response.text).toContain(
-      '<img class="topbar-logo" src="/assets/credimi_logo.svg" alt="Credimi"><span class="topbar-project-title">Wallet metadata capture</span>',
+      '<img class="topbar-logo" src="/assets/credimi_logo.svg" alt="Credimi"><span class="topbar-project-title">EUDI test Issuer/Verifier</span>',
     );
     expect(response.text).toContain(
       '<span class="status-chip status-issuer">ISSUER READY</span><span class="status-chip status-wallet">VERIFIER READY</span><a class="btn btn-outline btn-md" href="/docs">API docs</a><a class="btn btn-outline btn-md" href="/openapi.json" download="openapi.json">OpenAPI</a><a class="btn btn-outline btn-md" href="https://github.com/ForkbombEu/credimi-capture-wallet"',
     );
-    expect(response.text).toContain("Wallet metadata capture%c Credimi capture UI");
+    expect(response.text).toContain("EUDI test Issuer/Verifier%c Credimi capture UI");
     expect(response.text).toContain('href="/favicon.svg"');
     expect(response.text).toContain(
       '<img class="footer-logo" src="/assets/credimi_logo_negative.svg" alt="" aria-hidden="true">',
@@ -701,9 +701,9 @@ describe("capture issuer server", () => {
     const response = await request(app).get("/ui/help");
 
     expect(response.status).toBe(200);
-    expect(response.text).toContain("Wallet Metadata Capture Help");
+    expect(response.text).toContain("EUDI test Issuer/Verifier Help");
     expect(response.text).toContain(
-      '<img class="topbar-logo" src="/assets/credimi_logo.svg" alt="Credimi"><span class="topbar-project-title">Wallet metadata capture</span>',
+      '<img class="topbar-logo" src="/assets/credimi_logo.svg" alt="Credimi"><span class="topbar-project-title">EUDI test Issuer/Verifier</span>',
     );
     expect(response.text).toContain("Credimi Capture Wallet Metadata");
     expect(response.text).toContain("readme-card");

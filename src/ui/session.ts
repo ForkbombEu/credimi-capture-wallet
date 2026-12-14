@@ -21,7 +21,7 @@ export function vpSessionPage(
       '<div class="topbar-inner">',
       '<a class="topbar-brand" href="/">',
       '<img class="topbar-logo" src="/assets/credimi_logo.svg" alt="Credimi">',
-      '<span class="topbar-project-title">Wallet metadata capture</span>',
+      '<span class="topbar-project-title">EUDI test Issuer/Verifier</span>',
       "</a>",
       '<div class="topbar-actions">',
       '<span class="status-chip status-wallet" id="status-label">waiting</span>',
@@ -134,7 +134,7 @@ export function dcApiPresentationPage(options: DcApiPresentationPageOptions): st
       '<div class="topbar-inner">',
       '<a class="topbar-brand" href="/">',
       '<img class="topbar-logo" src="/assets/credimi_logo.svg" alt="Credimi">',
-      '<span class="topbar-project-title">Wallet metadata capture</span>',
+      '<span class="topbar-project-title">EUDI test Issuer/Verifier</span>',
       "</a>",
       '<div class="topbar-actions">',
       '<span class="status-chip status-wallet">',
@@ -196,7 +196,7 @@ export function sessionPage(sessionId: string, deeplink: string, qrSvg: string):
       '<div class="topbar-inner">',
       '<a class="topbar-brand" href="/">',
       '<img class="topbar-logo" src="/assets/credimi_logo.svg" alt="Credimi">',
-      '<span class="topbar-project-title">Wallet metadata capture</span>',
+      '<span class="topbar-project-title">EUDI test Issuer/Verifier</span>',
       "</a>",
       '<div class="topbar-actions">',
       '<span class="status-chip status-issuer" id="status-label">waiting</span>',
@@ -329,7 +329,7 @@ function brandTopbarHtml(chipHtml = ""): string {
     '<div class="topbar-inner">',
     '<a class="topbar-brand" href="/">',
     '<img class="topbar-logo" src="/assets/credimi_logo.svg" alt="Credimi">',
-    '<span class="topbar-project-title">Wallet metadata capture</span>',
+    '<span class="topbar-project-title">EUDI test Issuer/Verifier</span>',
     "</a>",
     chipHtml,
     "</div>",
@@ -339,7 +339,7 @@ function brandTopbarHtml(chipHtml = ""): string {
 
 export function errorPage(message: string): string {
   return htmlPage({
-    title: "Wallet Metadata Capture Error",
+    title: "EUDI test Issuer/Verifier Error",
     body: [
       brandTopbarHtml(),
       "<main>",
@@ -388,7 +388,7 @@ export function vpRedirectPage(responseCode: string, found: boolean): string {
 
 export function helpPage(readmeMarkdown: string): string {
   return htmlPage({
-    title: "Wallet Metadata Capture Help",
+    title: "EUDI test Issuer/Verifier Help",
     body: [
       brandTopbarHtml('<span class="status-chip status-wallet">help</span>'),
       "<main>",
