@@ -12,6 +12,7 @@ import {
   VERIFIER_KEY_ID,
   verifierAttestationSubject,
   verifierDid,
+  verifierFederationClientId,
 } from "../config/verifier-identity.js";
 import {
   type SupportedCredential,
@@ -41,6 +42,7 @@ export type OpenId4VpClientIdScheme =
   | "x509_san_dns"
   | "redirect_uri"
   | "decentralized_identifier"
+  | "openid_federation"
   | "verifier_attestation";
 
 /** The signer a session's Request Object was created with, reused whenever it is re-signed. */
@@ -174,12 +176,10 @@ export async function signPresentationAuthorizationRequest(
       // Section 5.10 carries the attestation in the `jwt` header, and the key it confirms is the
       // one that signs the request, so no certificate or key identifier is published beside it.
       ...(isVerifierAttestation ? { jwt: options.verifierAttestationJwt } : {}),
-      ...(isDid || isVerifierAttestation
-        ? {}
-        : {
-            kid: VERIFIER_KEY_ID,
-            x5c: options.material?.x5c ?? [verifierCertificateBase64Der(config)],
-          }),
+      ...(!isDid && !isVerifierAttestation ? { kid: VERIFIER_KEY_ID } : {}),
+      ...(clientIdScheme === "x509_hash" || clientIdScheme === "x509_san_dns"
+        ? { x5c: options.material?.x5c ?? [verifierCertificateBase64Der(config)] }
+        : {}),
     } as JsonRecord,
     options.headerEdits,
   );
@@ -199,6 +199,7 @@ export function verifierClientIdentifiers(config: AppConfig): JsonRecord {
     ...(dnsName === undefined ? {} : { x509_san_dns: `x509_san_dns:${dnsName}` }),
     decentralized_identifier: `decentralized_identifier:${verifierDid(config)}`,
     verifier_attestation: `verifier_attestation:${verifierAttestationSubject(config)}`,
+    ...(config.federation.enabled ? { openid_federation: verifierFederationClientId(config) } : {}),
   };
 }
 

@@ -91,6 +91,7 @@ export function loadConfig(
   };
   if (config.federation.enabled) {
     validateFederationEntityIdentifier(config.issuer_base_url, "issuer_base_url");
+    validateFederationEntityIdentifier(config.public_base_url, "public_base_url");
   }
   return config;
 }

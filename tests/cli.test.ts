@@ -12,6 +12,7 @@ type EnvOverrides = Record<string, string>;
 const worktree = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const tsx = join(worktree, "node_modules/.bin/tsx");
 const blockedEnvironment = new Set([
+  "PUBLIC_BASE_URL",
   "FEDERATION_ENABLED",
   "FEDERATION_AUTHORITY_HINTS",
   "ATTESTBOOK_ENABLED",
@@ -120,11 +121,8 @@ function sortedKeys(value: JsonRecord): string[] {
   return Object.keys(value).sort();
 }
 
-function assertFederationJwks(value: unknown, entityId: string): void {
-  const entry = asRecord(value);
-  expect(sortedKeys(entry)).toEqual(["entity_id", "issuer_configuration_id", "jwks"].sort());
-  expect(entry.entity_id).toBe(entityId);
-  const jwks = asRecord(entry.jwks);
+function assertFederationKeySet(value: unknown): void {
+  const jwks = asRecord(value);
   expect(sortedKeys(jwks)).toEqual(["keys"]);
   const keys = asArray(jwks.keys);
   expect(keys).toHaveLength(1);
@@ -137,19 +135,34 @@ function assertFederationJwks(value: unknown, entityId: string): void {
   }
 }
 
-function assertFederationRegistration(value: unknown, entityId: string): void {
+function assertFederationJwks(value: unknown, entityId: string): void {
+  const entry = asRecord(value);
+  expect(sortedKeys(entry)).toEqual(["entity_id", "issuer_configuration_id", "jwks"].sort());
+  expect(entry.entity_id).toBe(entityId);
+  assertFederationKeySet(entry.jwks);
+}
+
+function assertVerifierFederationJwks(value: unknown, entityId: string): void {
+  const entry = asRecord(value);
+  expect(sortedKeys(entry)).toEqual(["entity_id", "jwks"].sort());
+  expect(entry.entity_id).toBe(entityId);
+  assertFederationKeySet(entry.jwks);
+}
+
+function assertFederationRegistration(
+  value: unknown,
+  entityId: string,
+  entityTypes: readonly string[] = ["openid_credential_issuer", "oauth_authorization_server"],
+): void {
   const entry = asRecord(value);
   expect(sortedKeys(entry)).toEqual(
     ["constraints", "enabled", "entity_id", "entity_types", "jwks"].sort(),
   );
   expect(entry.entity_id).toBe(entityId);
   expect(entry.enabled).toBe(true);
-  expect(entry.entity_types).toEqual(["openid_credential_issuer", "oauth_authorization_server"]);
+  expect(entry.entity_types).toEqual(entityTypes);
   expect(entry.constraints).toEqual({ max_path_length: 0 });
-  assertFederationJwks(
-    { issuer_configuration_id: "unused", entity_id: entityId, jwks: entry.jwks },
-    entityId,
-  );
+  assertFederationKeySet(entry.jwks);
 }
 
 const INIT_BANNER = `
@@ -208,6 +221,7 @@ describe("CLI subprocess behaviour", () => {
   };
   const issuerId = "eu-pid-device-bound";
   const issuerEntityId = `https://issuer.example.test/issuers/${issuerId}`;
+  const verifierEntityId = "https://issuer.example.test/openid4vp";
 
   it("initializes with the documented summary shape and stable values", () => {
     const summaryJson = `${JSON.stringify(initSummary, null, 2)}\n`;
@@ -311,8 +325,9 @@ describe("CLI subprocess behaviour", () => {
     expect(all.status).toBe(0);
     expect(all.stderr).toBe("");
     const entries = asArray(assertCanonicalJsonOutput(all.stdout));
-    expect(entries).toHaveLength(6);
-    expect(entries.map((entry) => asRecord(entry).issuer_configuration_id)).toEqual([
+    expect(entries).toHaveLength(7);
+    const issuerEntries = entries.slice(0, 6);
+    expect(issuerEntries.map((entry) => asRecord(entry).issuer_configuration_id)).toEqual([
       "eu-pid-device-bound",
       "eu-pid-jwt-key-attestation",
       "eu-pid-jwt-proof-only",
@@ -320,7 +335,7 @@ describe("CLI subprocess behaviour", () => {
       "eu-pid-jwt-proof-only-batch",
       "attestbook-experimental",
     ]);
-    expect(entries.map((entry) => asRecord(entry).entity_id)).toEqual([
+    expect(issuerEntries.map((entry) => asRecord(entry).entity_id)).toEqual([
       "https://issuer.example.test/issuers/eu-pid-device-bound",
       "https://issuer.example.test/issuers/eu-pid-jwt-key-attestation",
       "https://issuer.example.test/issuers/eu-pid-jwt-proof-only",
@@ -328,7 +343,10 @@ describe("CLI subprocess behaviour", () => {
       "https://issuer.example.test/issuers/eu-pid-jwt-proof-only-batch",
       "https://issuer.example.test/issuers/attestbook-experimental",
     ]);
-    for (const entry of entries) assertFederationJwks(entry, asRecord(entry).entity_id as string);
+    for (const entry of issuerEntries) {
+      assertFederationJwks(entry, asRecord(entry).entity_id as string);
+    }
+    assertVerifierFederationJwks(entries[6], verifierEntityId);
 
     const filtered = runCli(
       ["federation-jwks", "--data-dir", dataDir, "--issuer-configuration-id", issuerId],
@@ -344,18 +362,21 @@ describe("CLI subprocess behaviour", () => {
     expect(all.status).toBe(0);
     expect(all.stderr).toBe("");
     const entries = asArray(assertCanonicalJsonOutput(all.stdout));
-    expect(entries).toHaveLength(5);
-    expect(entries.map((entry) => asRecord(entry).entity_id)).toEqual([
+    expect(entries).toHaveLength(6);
+    const issuerEntries = entries.slice(0, 5);
+    expect(issuerEntries.map((entry) => asRecord(entry).entity_id)).toEqual([
       "https://issuer.example.test/issuers/eu-pid-device-bound",
       "https://issuer.example.test/issuers/eu-pid-jwt-key-attestation",
       "https://issuer.example.test/issuers/eu-pid-jwt-proof-only",
       "https://issuer.example.test/issuers/eu-pid-device-bound-batch",
       "https://issuer.example.test/issuers/eu-pid-jwt-proof-only-batch",
     ]);
-    for (const entry of entries) {
+    for (const entry of issuerEntries) {
       const record = asRecord(entry);
       assertFederationRegistration(record, record.entity_id as string);
     }
+    assertFederationRegistration(entries[5], verifierEntityId, ["openid_credential_verifier"]);
+    expect(asRecord(entries[5])).not.toHaveProperty("issuer_configuration_id");
 
     const filtered = runCli(
       ["federation-registration", "--data-dir", dataDir, "--issuer-configuration-id", issuerId],

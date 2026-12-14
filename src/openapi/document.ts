@@ -54,7 +54,7 @@ export function openApiDocument(config: AppConfig): JsonRecord {
             {
               name: "OpenID Federation",
               description:
-                "OpenID Federation 1.0 leaf Entity Configurations for enabled Credential Issuers.",
+                "OpenID Federation 1.0 leaf Entity Configurations for enabled Credential Issuers and the OpenID4VP verifier.",
             },
           ]
         : []),
@@ -68,6 +68,6 @@ export function openApiDocument(config: AppConfig): JsonRecord {
       ...presentationPaths(),
       ...oid4vciPaths(config, issuerConfigurationIdParameter),
     },
-    components: components(issuerIds),
+    components: components(issuerIds, config.federation.enabled),
   };
 }

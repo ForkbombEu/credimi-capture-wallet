@@ -16,6 +16,7 @@ const enabledAttestbook = {
 
 const conditionalPathKeys = {
   federation: "/issuers/{issuerConfigurationId}/.well-known/openid-federation",
+  verifierFederation: "/openid4vp/.well-known/openid-federation",
   attestbookWebhook: "/integrations/attestbook/webhook",
   attestbookSync: "/integrations/attestbook/sync",
   notification: "/issuers/{issuerConfigurationId}/notification",
@@ -35,6 +36,7 @@ const allOnPathKeys = [
   "/healthz",
   "/.well-known/openid-credential-issuer/issuers/{issuerConfigurationId}",
   "/issuers/{issuerConfigurationId}/.well-known/openid-federation",
+  "/openid4vp/.well-known/openid-federation",
   "/.well-known/oauth-authorization-server/issuers/{issuerConfigurationId}",
   "/.well-known/oauth-authorization-server/authorization-servers/{issuerConfigurationId}",
   "/.well-known/jwt-vc-issuer/issuers/{issuerConfigurationId}",
@@ -124,7 +126,12 @@ function issuerIds(flags: Flags): string[] {
 
 function expectedPathKeys(flags: Flags): string[] {
   return allOnPathKeys.filter((path) => {
-    if (path === conditionalPathKeys.federation) return flags.federation;
+    if (
+      path === conditionalPathKeys.federation ||
+      path === conditionalPathKeys.verifierFederation
+    ) {
+      return flags.federation;
+    }
     if (path === conditionalPathKeys.attestbookWebhook) return flags.attestbook;
     if (path === conditionalPathKeys.attestbookSync) return flags.attestbook;
     if (path === conditionalPathKeys.notification) return flags.notifications;
@@ -185,7 +192,9 @@ describe("OpenAPI feature-dependent structure", () => {
     const paths = document.paths as JsonRecord;
     const conditionalKeys: readonly string[] = Object.values(conditionalPathKeys);
     const expectedConditionalKeys = [
-      ...(flags.federation ? [conditionalPathKeys.federation] : []),
+      ...(flags.federation
+        ? [conditionalPathKeys.federation, conditionalPathKeys.verifierFederation]
+        : []),
       ...(flags.fcafScenarios ? [conditionalPathKeys.fcaf] : []),
       ...(flags.attestbook
         ? [conditionalPathKeys.attestbookWebhook, conditionalPathKeys.attestbookSync]
@@ -254,6 +263,25 @@ describe("OpenAPI feature-dependent structure", () => {
             .responses as JsonRecord,
         ),
       ).toEqual(["204", "400", "401", "404"]);
+    }
+
+    const schemas = (document.components as JsonRecord).schemas as JsonRecord;
+    const presentationRequest = schemas.PresentationSessionRequest as JsonRecord;
+    const presentationProperties = presentationRequest.properties as JsonRecord;
+    expect((presentationProperties.client_id_scheme as JsonRecord).enum).toEqual([
+      "x509_hash",
+      "x509_san_dns",
+      "redirect_uri",
+      "decentralized_identifier",
+      "verifier_attestation",
+      ...(flags.federation ? ["openid_federation"] : []),
+    ]);
+    if (flags.federation) {
+      const verifierFederation = operation(document, conditionalPathKeys.verifierFederation, "get");
+      expect(verifierFederation.tags).toEqual(["OpenID Federation"]);
+      expect(
+        ((verifierFederation.responses as JsonRecord)["200"] as JsonRecord).content,
+      ).toHaveProperty("application/entity-statement+jwt");
     }
   });
 

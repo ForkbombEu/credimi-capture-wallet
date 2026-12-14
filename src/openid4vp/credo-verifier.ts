@@ -28,8 +28,10 @@ import {
   VERIFIER_KEY_ID,
   verifierDid,
   verifierDidDocument,
+  verifierFederationClientId,
 } from "../config/verifier-identity.js";
 import { InMemoryStorageModule, NodeKmsBackend, nodeAgentDependencies } from "../credo/agent.js";
+import { type VerifierFederation, createVerifierFederation } from "../federation/verifier.js";
 import { asRecord } from "../shared/json.js";
 import type {
   AppConfig,
@@ -123,7 +125,7 @@ type WalletAuthorizationResponse = {
 const verifierPromises = new Map<string, Promise<CredoOpenId4VpVerifier>>();
 
 export async function credoOpenId4VpVerifier(config: AppConfig): Promise<CredoOpenId4VpVerifier> {
-  const key = `${config.issuer_base_url}|${config.public_base_url}|${config.data_dir}`;
+  const key = `${config.issuer_base_url}|${config.public_base_url}|${config.data_dir}|${config.federation.enabled}`;
   let verifierPromise = verifierPromises.get(key);
   if (!verifierPromise) {
     verifierPromise = CredoOpenId4VpVerifier.create(config);
@@ -181,6 +183,7 @@ function fixtureChainClientId(
 
 export class CredoOpenId4VpVerifier {
   private readonly verifierIds = new Set<string>();
+  private federation?: VerifierFederation;
 
   private constructor(
     private readonly config: AppConfig,
@@ -237,7 +240,15 @@ export class CredoOpenId4VpVerifier {
     const verifier = new CredoOpenId4VpVerifier(config, agent);
     await verifier.importRequestSigningKey();
     await verifier.importDidSigningKey();
+    if (config.federation.enabled) {
+      verifier.federation = await createVerifierFederation(config, agent);
+    }
     return verifier;
+  }
+
+  signEntityConfiguration(authorityHints: string[]): Promise<string> {
+    if (!this.federation) throw new Error("Verifier federation is disabled");
+    return this.federation.signEntityConfiguration(authorityHints);
   }
 
   async createSession(
@@ -276,13 +287,29 @@ export class CredoOpenId4VpVerifier {
           createAuthorizationRequest(verifierDcqlQuery),
         )
       : createAuthorizationRequest(verifierDcqlQuery));
+    const requestPayload = created.verificationSession.requestPayload as JsonRecord;
+    const federated = clientIdScheme === "openid_federation";
+    if (federated) {
+      if (!this.federation) throw new Error("Verifier federation is disabled");
+      requestPayload.client_id = verifierFederationClientId(this.config);
+      // Credo allocates a fresh key for JARM, but the Wallet encrypts to the Trust Chain key.
+      const ephemeral = created.verificationSession.responseEncryptionKey;
+      if (ephemeral) {
+        await this.agent.kms.deleteKey({ keyId: ephemeral.keyId, backend: ephemeral.kmsBackend });
+        created.verificationSession.responseEncryptionKey = this.federation.responseEncryptionKey;
+        requestPayload.client_metadata = {
+          ...asRecord(requestPayload.client_metadata),
+          jwks: { keys: [this.federation.encryptionJwk] },
+        };
+      }
+    }
     const shaped = await authorizationRequestForVerifier(
-      created.verificationSession.requestPayload as JsonRecord,
+      requestPayload,
       request,
       responseMode,
       dcApi,
       clientMetadata,
-      allowUndecryptableResponse,
+      federated || allowUndecryptableResponse,
     );
     const { authorizationRequest, verifierEncryptionKeyPublished, omitDcqlFromDelivery } = shaped;
     const requestUri = dcApi ? undefined : vpRequestUri(this.config, sessionId);
@@ -328,9 +355,19 @@ export class CredoOpenId4VpVerifier {
       requestSigningMaterial,
       omitDcqlFromDelivery,
     );
+    // §5.9.3: inline metadata is ignored under federation. Credo needs the actual encryption
+    // key in its own JWT even if the caller omits or changes the wallet-facing metadata.
+    const verificationJwt =
+      federated && clientMetadata !== undefined && isEncryptedResponseMode(responseMode)
+        ? await signPresentationAuthorizationRequest(
+            this.config,
+            { ...authorizationRequest, client_metadata: requestPayload.client_metadata },
+            "openid_federation",
+          )
+        : authorizationRequestJwt;
     adjustStoredAuthorizationRequest(
       created.verificationSession,
-      authorizationRequestJwt,
+      verificationJwt,
       authorizationRequest,
     );
     const multiSignedRequest =
@@ -360,7 +397,7 @@ export class CredoOpenId4VpVerifier {
       deliveredAuthorizationRequestJwt: signed.deliveredAuthorizationRequestJwt,
       deliveredRequestRecipe: signed.deliveredRequestRecipe,
       outerRequest: envelope.outerRequest,
-      verifierEncryptionKeyPublished,
+      verifierEncryptionKeyPublished: federated || verifierEncryptionKeyPublished,
       ...optionalSessionFields(
         requestUri,
         responseUri,
@@ -414,7 +451,7 @@ export class CredoOpenId4VpVerifier {
       const walletAuthorizationResponse = await this.walletAuthorizationResponse(
         session,
         body,
-        session.authorization_request,
+        verified.verificationSession.requestPayload,
         verified.verificationSession.responseEncryptionKey,
       );
       return {
@@ -643,8 +680,8 @@ export class CredoOpenId4VpVerifier {
    * The signer Credo creates its own copy of the request with. Credo has no Section 5.10 signer
    * and treats every `x5c` prefix other than `x509_hash` as `x509_san_dns`, which requires a
    * `dNSName` SAN matching the response URI: a deployed certificate with only a URI SAN fails
-   * there. A `verifier_attestation` request is therefore created under `x509_hash`; its Client
-   * Identifier is replaced and the request re-signed with the attestation header before anything
+   * there. Attestation and federation requests are therefore created under `x509_hash`; the Client
+   * Identifier is replaced and the request re-signed with the correct header before anything
    * is stored or delivered, so the prefix used here never reaches the wallet.
    */
   private requestSigner(clientIdScheme: OpenId4VpClientIdScheme) {
@@ -657,7 +694,8 @@ export class CredoOpenId4VpVerifier {
     }
     return {
       method: "x5c" as const,
-      clientIdPrefix: clientIdScheme === "verifier_attestation" ? "x509_hash" : clientIdScheme,
+      clientIdPrefix:
+        clientIdScheme === "x509_san_dns" ? ("x509_san_dns" as const) : ("x509_hash" as const),
       x5c: [this.verifierCertificate()],
     };
   }

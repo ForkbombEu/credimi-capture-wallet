@@ -418,7 +418,7 @@ stays in the ledger with `session_id: null`.
 | --- | --- | --- |
 | `scheme` | URL-scheme prefix, such as `openid4vp://` | `openid4vp://` |
 | `request_uri_method` | Any string; OpenID4VP defines case-sensitive `get`, `post` | `get` |
-| `client_id_scheme` | `x509_hash`, `x509_san_dns`, `decentralized_identifier`, `verifier_attestation`, `redirect_uri` | `x509_hash` |
+| `client_id_scheme` | `x509_hash`, `x509_san_dns`, `decentralized_identifier`, `verifier_attestation`, `redirect_uri`, `openid_federation` (when enabled) | `x509_hash` |
 | `verifier_attestation` | Object; requires `client_id_scheme: "verifier_attestation"` | Attestation with the real subject, the fixture issuer, and no `redirect_uris` |
 | `request_delivery` | `by_reference`, `by_value`, `plain`, `multisigned` (DC API only) | `by_reference` |
 | `response_type` | `vp_token`, `vp_token id_token`, `code` | `vp_token` |
@@ -478,7 +478,11 @@ An entry of `verifier_attestation.redirect_uris` equal to the literal `{{respons
 
 When `dcql_query` is `null`, the service omits it from the wallet-facing request. Credo retains the normal default query only as internal verification-session state; a wallet response to this deliberately incomplete request may not validate.
 
-If `client_metadata` is absent, the service uses its generated metadata. `null` omits the parameter entirely, which is intentionally limited to `direct_post`.
+With `FEDERATION_ENABLED=true`, `{"client_id_scheme":"openid_federation"}` requests a signed Request Object with `client_id` set to `openid_federation:{public_base_url}/openid4vp`. Use `by_reference` or `by_value` with `direct_post` or `direct_post.jwt`. Plain delivery returns `400 openid_federation_requires_signed_request`, DC API modes return `400 client_id_scheme_unsupported_for_dc_api`, and a disabled federation returns `400 unsupported_client_id_scheme`.
+
+Under [OpenID4VP §5.9.3](https://openid.net/specs/openid-4-verifiable-presentations-1_0.html#section-5.9.3), the Wallet ignores inline `client_metadata`, including overrides, and resolves the Trust Chain from `authority_hints`. Use the resulting `openid_credential_verifier.jwks` to verify the Request Object by `kid` and encrypt responses to the persistent `use: "enc"` key. `client_metadata: null` is allowed even with `direct_post.jwt` under this prefix. No `trust_chain` is sent.
+
+For other prefixes, if `client_metadata` is absent, the service uses its generated metadata. `null` omits the parameter for unencrypted responses.
 
 An object overrides individual members of the generated metadata rather than replacing the whole object. A member you supply wins, a member you omit keeps its generated value, and a member set to `null` is dropped from the wallet-facing request. The merge is one level deep, so supplying `jwks` replaces the entire key set instead of editing individual JWK members. This is how the advertised response encryption is narrowed for wallet tests that require a specific JWE `enc`:
 
@@ -489,7 +493,7 @@ An object overrides individual members of the generated metadata rather than rep
 
 The generated `jwks` and `vp_formats_supported` survive that request untouched, so the Wallet has exactly one content-encryption choice and the service still decrypts the response.
 
-For `direct_post.jwt`, the merged metadata must still publish the session's generated verifier encryption public key. Keys are compared by RFC 7638 thumbprint, which covers the public key material only, so optional JOSE members such as `alg`, `use`, and `kid` may be altered or omitted. Because that key is minted inside the same `POST /openid4vp/sessions` call that returns it, a caller cannot reproduce it: omit `jwks` to keep it, and expect `invalid_client_metadata` when `jwks` is replaced or set to `null` without the flag below.
+For non-federated `direct_post.jwt`, the merged metadata must still publish the session's generated verifier encryption public key. Keys are compared by RFC 7638 thumbprint, which covers the public key material only, so optional JOSE members such as `alg`, `use`, and `kid` may be altered or omitted. Because that key is minted inside the same `POST /openid4vp/sessions` call that returns it, a caller cannot reproduce it: omit `jwks` to keep it, and expect `invalid_client_metadata` when `jwks` is replaced or set to `null` without the flag below.
 
 `allow_undecryptable_response: true` waives that check and publishes the supplied `jwks` verbatim, including a foreign or static key. It exists only to build requests that no wallet should answer, such as advertising a key the Verifier does not hold, omitting the key entirely, or reusing one key across sessions. The service can then no longer decrypt a `direct_post.jwt` response, and a wallet that answers anyway is captured as a decryption failure. It requires a `client_metadata` object and is otherwise rejected with `allow_undecryptable_response_requires_client_metadata`. Whenever a `direct_post.jwt` request goes out without the verifier encryption key, the session records a `vp_undecryptable_response_allowed` event.
 
@@ -500,6 +504,7 @@ When `redirect_uri` is supplied, the service appends a fresh 128-bit `response_c
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/openid4vp/did.json` | Verifier `did:web` Document used by `client_id_scheme: "decentralized_identifier"`. |
+| `GET` | `/openid4vp/.well-known/openid-federation` | Self-signed verifier Entity Configuration (`application/entity-statement+jwt`) with `iss` and `sub` equal to `{public_base_url}/openid4vp`. Returns `404` when federation is disabled. |
 | `GET` | `/openid4vp/client-identifiers` | Client Identifier presented under each supported prefix, for binding a caller-signed `verifier_info` attestation. |
 | `GET` | `/openid4vp/verifier-attestation-issuer/jwks.json` | Public key of the fixture issuer of Verifier Attestation JWTs, for configuring a Wallet to trust it. |
 | `GET` | `/openid4vp/sessions/{sessionId}` | Full current presentation capture. |

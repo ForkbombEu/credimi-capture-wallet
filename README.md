@@ -664,6 +664,7 @@ curl -X POST "$BASE_URL/openid4vp/sessions" \
 Where:
 * `request_uri_method` defaults to `get`. OpenID4VP defines case-sensitive `get` and `post`; any supplied string is preserved in a by-reference deeplink only for wallet negative tests, allowing deliberately malformed requests.
 * `client_id_scheme` can be `x509_hash` (default), `x509_san_dns`, `decentralized_identifier`, `verifier_attestation`, or `redirect_uri`. `x509_san_dns` uses the verifier certificate and its DNS SAN. `decentralized_identifier` uses the verifier's `did:web` document at `/openid4vp/did.json`. `verifier_attestation` signs with the same request key but publishes no certificate, carrying instead a Verifier Attestation JWT in the request object's `jwt` JOSE header. `redirect_uri` creates an unsigned request and therefore requires `request_delivery: "plain"`.
+* With [OpenID Federation](#openid-federation-issuers-and-verifier) enabled, `client_id_scheme: "openid_federation"` signs a `by_reference` or `by_value` request for `direct_post` or `direct_post.jwt`. Select it under **Advanced → Client Identifier prefix** or send it to `POST /openid4vp/sessions`.
 
 #### Verifier attestations
 
@@ -710,7 +711,7 @@ Two related cases need nothing new: a request object signed with a key that does
   not at the request top level. It is delivered unchanged in the signed query; `false` requests an
   unbound presentation only where the Wallet and credential format permit one.
 * `state` may be `null` to omit the parameter from the Authorization Request; any other value is rejected with `invalid_state`. The Verifier then stops expecting `state` in the response. OpenID4VP Section 5.3 makes `state` mandatory when any credential entry sets `require_cryptographic_holder_binding: false` outside the DC API. Such a request can still be created, but its response is captured as `presentation_invalid` with a Section 5.3 error. DC API requests never carry `state`.
-* `client_metadata` may be an object whose members override the generated verifier metadata, or `null` to omit the parameter. Omission is supported only with `direct_post`. A supplied member wins, an omitted member keeps its generated value, and a member set to `null` is dropped. The merge is one level deep, so supplying `jwks` replaces the whole key set. Narrow the advertised response encryption with `"client_metadata": {"encrypted_response_enc_values_supported": ["A128GCM"]}` to give the Wallet a single JWE `enc` choice; the generated `jwks` and `vp_formats_supported` are preserved, so the service still decrypts. For `direct_post.jwt` the merged metadata must keep the session's generated encryption public key, compared by RFC 7638 thumbprint so `alg`, `use`, and `kid` may be altered or omitted. That key is minted inside the same call that returns it, so omit `jwks` to keep it.
+* `client_metadata` may be an object whose members override the generated verifier metadata, or `null` to omit the parameter. **With `openid_federation`, the Wallet ignores this parameter and uses the Trust Chain instead**, so even `direct_post.jwt` permits `null`. Otherwise, a supplied member wins, an omitted member keeps its generated value, and a member set to `null` is dropped. The merge is one level deep, so supplying `jwks` replaces the whole key set. Narrow the advertised response encryption with `"client_metadata": {"encrypted_response_enc_values_supported": ["A128GCM"]}` to give the Wallet a single JWE `enc` choice; the generated `jwks` and `vp_formats_supported` are preserved, so the service still decrypts. For non-federated `direct_post.jwt` the merged metadata must keep the session's generated encryption public key, compared by RFC 7638 thumbprint so `alg`, `use`, and `kid` may be altered or omitted. That key is minted inside the same call that returns it, so omit `jwks` to keep it.
 * `allow_undecryptable_response` is a test-only flag. With `true` the service publishes a `jwks` that is not the verifier's encryption key, which is what wallet response-encryption negative tests need: a JWK without `alg`, with an `alg` other than `ECDH-ES`, `"jwks": null` to advertise no key at all, or a static key reused across sessions. The service can then no longer decrypt a response, and a wallet that answers anyway is captured as a decryption failure. It requires a `client_metadata` object. Any `direct_post.jwt` request sent without the verifier encryption key records a `vp_undecryptable_response_allowed` event.
 * `request_mutation` is a test-only object that deliberately edits the wallet-facing Authorization Request. It is refused unless the deployment sets `FCAF_SCENARIOS_ENABLED=true`. See [Deliberate request mutations](#deliberate-request-mutations).
 * `request_behavior` is a test-only object selecting a request-delivery behaviour that is not a payload value, currently `{"signature":"corrupt"}`. It is refused unless the deployment sets `FCAF_SCENARIOS_ENABLED=true`.
@@ -1234,7 +1235,7 @@ From env file `.env`, that is loaded automatically when present, you can set:
   successful Credential Response, and `POST /issuers/{issuerConfigurationId}/notification`. See
   [Wallet notifications](#wallet-notifications). Defaults to `false`.
 - `FEDERATION_ENABLED`: enables OpenID Federation 1.0 Entity Configurations for enabled Credential
-  Issuers. Defaults to `false`.
+  Issuers and the OpenID4VP Verifier. Defaults to `false`.
 - `FEDERATION_AUTHORITY_HINTS`: required non-empty JSON array of HTTPS Trust Anchor Entity
   Identifiers when federation is enabled. It is not read from `config.yaml`.
 - `STATUS_LIST_BASE_URL`: overrides the configured Status List endpoint.
@@ -1269,7 +1270,7 @@ When configured, the verifier validates a presented Status List JWT `x5c` chain 
 this value. Without it, the verifier requires the Status List signer chain to match the
 credential issuer chain.
 
-### OpenID Federation Credential Issuers
+### OpenID Federation issuers and verifier
 
 OpenID Federation 1.0 leaf-entity support is disabled by default. Enable it only on an HTTPS
 deployment:
@@ -1281,13 +1282,28 @@ pnpm capture-services init --services-base-url https://capture-wallet.example --
 pnpm capture-services serve --data-dir ./data
 ```
 
+On an existing installation, run `pnpm capture-services init --data-dir ./data` **without
+`--force`** before enabling federation. This adds the verifier's federation signing key under
+`data/verifier/federation/` and its persistent `verifier-encryption-private-jwk.json` under
+`data/verifier/`, without rotating existing keys. Both service and public base URLs must use HTTPS.
+
+The verifier is a separate leaf at `{public_base_url}/openid4vp`. Serve its self-signed
+`/openid4vp/.well-known/openid-federation` on that public URL and register its top-level
+`jwks` with the same Trust Anchor. Its
+[openid_credential_verifier](https://openid.net/specs/openid-federation-wallet-1_0-06.html#section-6.4)
+metadata publishes the existing ES256 Request Object key and a separate ECDH-ES response key.
+The Wallet resolves the Trust Chain via `authority_hints`; the request does not embed a chain.
+This lets Wallets authenticate the verifier, not the reverse: credential issuer trust checks
+are unchanged. Federations requiring pre-registered static request or response URLs must
+account for this service's session-specific endpoints.
+
 Every enabled issuer configuration automatically publishes a self-signed Entity Configuration at
 `/issuers/{issuerConfigurationId}/.well-known/openid-federation`. Its `iss` and `sub` are that
 issuer's existing identifier. It carries live Credo-backed `openid_credential_issuer` and
 `oauth_authorization_server` metadata, and publishing fails if either metadata identifier differs
 from that Entity Identifier. The internal chained OAuth server is not a separate federation entity.
 
-The Entity Configuration holds four distinct key sets, never merged:
+Each issuer's Entity Configuration holds four distinct key sets, never merged:
 
 | Location | Keys | Purpose |
 | --- | --- | --- |
@@ -1320,7 +1336,8 @@ federation is enabled and served issuers have missing, invalid, reused, or misma
 material. Ordinary startup never generates or rotates keys. Do not run `init --force` after
 registration unless the Trust Anchor rotation procedure below is in progress.
 
-Export public keys for every configured issuer, or one issuer, without private material:
+Export public keys for every configured issuer and the verifier, or filter to one issuer.
+The verifier entry has `entity_id` and `jwks`, but no `issuer_configuration_id`:
 
 ```sh
 pnpm capture-services federation-jwks --data-dir ./data
@@ -1328,7 +1345,7 @@ pnpm capture-services federation-jwks --data-dir ./data --issuer-configuration-i
 ```
 
 With federation enabled, export Credimi Federation registry-ready subordinate entries for all
-enabled issuers:
+enabled issuers and the verifier:
 
 ```sh
 FEDERATION_ENABLED=true FEDERATION_AUTHORITY_HINTS='["https://federation.credimi.io"]' \

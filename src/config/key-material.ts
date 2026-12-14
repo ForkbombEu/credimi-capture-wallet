@@ -16,6 +16,7 @@ import {
 } from "../configurations/registry.js";
 import { issuerAppConfig } from "../configurations/resolve-urls.js";
 import type { ResolvedIssuerConfiguration } from "../configurations/types.js";
+import { asRecord } from "../shared/json.js";
 import type { AppConfig, JsonRecord } from "../types.js";
 import { DEFAULT_CONFIG, type InitOptions, normalizeBaseUrl } from "./defaults.js";
 import { loadConfig, stringifyYaml } from "./load.js";
@@ -31,12 +32,16 @@ import {
   verifierAttestationIssuerPrivateJwkPath,
   verifierCertificatePath,
   verifierDidPrivateJwkPath,
+  verifierEncryptionPrivateJwkPath,
+  verifierFederationJwksPath,
+  verifierFederationPrivateJwkPath,
   verifierJwksPath,
   verifierPrivateJwkPath,
 } from "./paths.js";
 import {
   VERIFIER_ATTESTATION_ISSUER_KEY_ID,
   VERIFIER_DID_KEY_ID,
+  VERIFIER_ENCRYPTION_KEY_ID,
   VERIFIER_KEY_ID,
 } from "./verifier-identity.js";
 
@@ -80,6 +85,16 @@ export async function initIssuer(options: InitOptions): Promise<AppConfig> {
     secretPath: verifierSecretPath,
     publicPath: verifierPublicPath,
     certificatePath: verifierCertPath,
+  });
+  await ensureFederationMaterial({
+    force,
+    secretPath: verifierFederationPrivateJwkPath(dataDir),
+    publicPath: verifierFederationJwksPath(dataDir),
+  });
+  await ensureEncryptionMaterial({
+    force,
+    secretPath: verifierEncryptionPrivateJwkPath(dataDir),
+    keyId: VERIFIER_ENCRYPTION_KEY_ID,
   });
   const verifierDidSecretPath = verifierDidPrivateJwkPath(dataDir);
   if (force || !existsSync(verifierDidSecretPath)) {
@@ -196,6 +211,75 @@ export function validateIssuerMaterial(config: AppConfig): void {
     registerUniquePublicKey(publicKeyOwners, issuer.id, "encryption", encryptionPrivateJwk);
     registerUniquePublicKey(publicKeyOwners, issuer.id, "access-token", accessTokenPrivateJwk);
   }
+  if (config.federation.enabled) {
+    const { federation, encryption } = loadVerifierFederationKeys(config);
+    const signing = readJwk(verifierPrivateJwkPath(config.data_dir), "verifier", "signing");
+    registerUniquePublicKey(publicKeyOwners, "verifier", "signing", signing);
+    registerUniquePublicKey(publicKeyOwners, "verifier", "federation", federation);
+    registerUniquePublicKey(publicKeyOwners, "verifier", "encryption", encryption);
+  }
+}
+
+export function loadVerifierFederationJwks(config: AppConfig): { keys: JsonRecord[] } {
+  const { keys }: JsonRecord = JSON.parse(
+    readFileSync(verifierFederationJwksPath(config.data_dir), "utf8"),
+  );
+  if (!Array.isArray(keys) || !keys.length) throw new Error("Missing verifier federation JWKS");
+  return {
+    keys: keys.map((value: unknown) => {
+      const key = asRecord(value);
+      if (!key || "d" in key) throw new Error("Invalid verifier federation public key");
+      return verifierPublicKey(key, "ES256");
+    }),
+  };
+}
+
+export function loadVerifierFederationKeys(config: AppConfig) {
+  const federation = verifierPrivateKey(verifierFederationPrivateJwkPath(config.data_dir), "ES256");
+  const encryption = verifierPrivateKey(
+    verifierEncryptionPrivateJwkPath(config.data_dir),
+    "ECDH-ES",
+  );
+  const jwks = loadVerifierFederationJwks(config);
+  if (
+    encryption.kid !== VERIFIER_ENCRYPTION_KEY_ID ||
+    [VERIFIER_KEY_ID, VERIFIER_DID_KEY_ID, VERIFIER_ENCRYPTION_KEY_ID].includes(federation.kid)
+  ) {
+    throw new Error("Invalid verifier federation or encryption key identifier");
+  }
+  const publicKey = Kms.PublicJwk.fromUnknown(toPublicJwk(federation));
+  if (
+    !jwks.keys.some(
+      (key) => key.kid === federation.kid && publicKey.equals(Kms.PublicJwk.fromUnknown(key)),
+    )
+  ) {
+    throw new Error("Verifier federation JWKS does not match its signing key");
+  }
+  return { federation, encryption, jwks };
+}
+
+function verifierPrivateKey(path: string, algorithm: "ES256" | "ECDH-ES") {
+  const key = readJwk(path, "verifier", algorithm);
+  if (typeof key.d !== "string" || !key.d) throw new Error(`Missing private key at '${path}'`);
+  return { ...verifierPublicKey(key, algorithm), d: key.d } satisfies Kms.KmsJwkPrivateEc;
+}
+
+function verifierPublicKey(key: JsonRecord, alg: "ES256" | "ECDH-ES") {
+  const { kty, crv, x, y, kid } = key;
+  const use = alg === "ES256" ? "sig" : "enc";
+  if (
+    kty !== "EC" ||
+    crv !== "P-256" ||
+    key.alg !== alg ||
+    key.use !== use ||
+    typeof kid !== "string" ||
+    !kid ||
+    typeof x !== "string" ||
+    typeof y !== "string"
+  ) {
+    throw new Error(`Invalid verifier ${alg} key`);
+  }
+  return { kty, crv, x, y, kid, alg, use } satisfies Kms.KmsJwkPublicEc;
 }
 
 /** @internal */
@@ -264,7 +348,7 @@ async function ensureIssuerMaterial(
   }
   writePublicJwksFromPrivate(publicPath, secretPath);
   writeIssuerJwksCertificate(publicPath, certificatePath);
-  await ensureIssuerEncryptionMaterial({
+  await ensureEncryptionMaterial({
     force,
     secretPath: encryptionSecretPath,
     keyId: issuer.issuerEncryptionKeyId,
@@ -272,14 +356,14 @@ async function ensureIssuerMaterial(
   if (force || !existsSync(accessTokenSecretPath)) {
     await writeGeneratedPrivateJwk(accessTokenSecretPath, issuer.accessTokenKeyId);
   }
-  await ensureIssuerFederationMaterial({
+  await ensureFederationMaterial({
     force,
     secretPath: federationSecretPath,
     publicPath: federationPublicPath,
   });
 }
 
-async function ensureIssuerFederationMaterial({
+async function ensureFederationMaterial({
   force,
   secretPath,
   publicPath,
@@ -366,7 +450,7 @@ export function createIssuerSigningContext(config: AppConfig): object {
   };
 }
 
-async function ensureIssuerEncryptionMaterial({
+async function ensureEncryptionMaterial({
   force,
   secretPath,
   keyId,

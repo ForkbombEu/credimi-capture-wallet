@@ -3,8 +3,17 @@ import type { AppConfig, JsonRecord } from "../types.js";
 import { verifierAttestationIssuerPrivateJwkPath, verifierDidPrivateJwkPath } from "./paths.js";
 
 export const VERIFIER_KEY_ID = "credimi-fake-verifier-key";
+export const VERIFIER_ENCRYPTION_KEY_ID = "credimi-fake-verifier-encryption-key";
 export const VERIFIER_DID_KEY_ID = "credimi-fake-verifier-did-key";
 export const VERIFIER_ATTESTATION_ISSUER_KEY_ID = "credimi-fake-verifier-attestation-issuer-key";
+
+export function verifierEntityId(config: AppConfig): string {
+  return `${config.public_base_url}/openid4vp`;
+}
+
+export function verifierFederationClientId(config: AppConfig): string {
+  return `openid_federation:${verifierEntityId(config)}`;
+}
 
 export function verifierAttestationIssuerPublicJwk(config: AppConfig): JsonRecord {
   const { d: _private, ...publicJwk } = JSON.parse(

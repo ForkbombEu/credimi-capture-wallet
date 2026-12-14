@@ -45,6 +45,8 @@ export interface IndexPageOptions {
   readonly presentationParameters: PresentationParameterValues;
   /** Absent when OpenID Federation is disabled. */
   readonly federationEntityConfigurationUrl?: (issuer: ResolvedIssuerConfiguration) => string;
+  /** Absent when OpenID Federation is disabled. */
+  readonly verifierFederationEntityConfigurationUrl?: string;
 }
 
 export function indexPage(options: IndexPageOptions): string {
@@ -82,7 +84,13 @@ export function indexPage(options: IndexPageOptions): string {
  * issuer and credential configuration from the selected option, whose issuer's links are shown.
  */
 function sessionLauncherHtml(options: IndexPageOptions): string {
-  const { groups, fcafScenariosEnabled, issuanceParameters, presentationParameters } = options;
+  const {
+    groups,
+    fcafScenariosEnabled,
+    issuanceParameters,
+    presentationParameters,
+    verifierFederationEntityConfigurationUrl,
+  } = options;
   const empty = groups.every((group) => group.credentials.length === 0);
   return [
     '<form class="launcher-form session-launcher" novalidate>',
@@ -123,7 +131,15 @@ function sessionLauncherHtml(options: IndexPageOptions): string {
         ),
         '<div class="parameter-group">',
         '<p class="parameter-group-title">Verifier information</p>',
-        `<nav class="link-cards" aria-label="Verifier links">${linkCardHtml("Verifier page", VERIFIER_PAGE_PATH)}</nav>`,
+        '<nav class="link-cards" aria-label="Verifier links">',
+        linkCardHtml("Verifier page", VERIFIER_PAGE_PATH),
+        verifierFederationEntityConfigurationUrl
+          ? linkCardHtml(
+              "OpenID Federation entity configuration",
+              verifierFederationEntityConfigurationUrl,
+            )
+          : "",
+        "</nav>",
         "</div>",
         "</fieldset>",
       ].join(""),
@@ -316,7 +332,7 @@ export function issuerMetadataCardsHtml(
 }
 
 /** A card that opens `href` in a new tab; a target that is not a safe URL leaves it inert. */
-function linkCardHtml(label: string, href: string): string {
+export function linkCardHtml(label: string, href: string): string {
   const body = `<h3>${escapeHtml(label)}</h3><p class="link-card-url">${escapeHtml(href)}</p>`;
   return isSafeHref(href)
     ? `<a class="link-card" href="${escapeHtml(href)}" target="_blank" rel="noreferrer">${body}</a>`

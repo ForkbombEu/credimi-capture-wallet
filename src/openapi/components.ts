@@ -1,6 +1,6 @@
 import type { JsonRecord } from "../types.js";
 
-export function components(issuerIds: readonly string[]): JsonRecord {
+export function components(issuerIds: readonly string[], federationEnabled = false): JsonRecord {
   return {
     schemas: {
       Health: {
@@ -732,10 +732,12 @@ export function components(issuerIds: readonly string[]): JsonRecord {
               "redirect_uri",
               "decentralized_identifier",
               "verifier_attestation",
+              ...(federationEnabled ? ["openid_federation"] : []),
             ],
             default: "x509_hash",
-            description:
-              "Verifier client identifier prefix. redirect_uri is delivered only as a plain, unsigned Authorization Request.",
+            description: federationEnabled
+              ? "Verifier client identifier prefix. redirect_uri is delivered only as a plain, unsigned Authorization Request. openid_federation identifies the verifier by its OpenID Federation Entity Configuration and signs the Request Object; it accepts direct_post or direct_post.jwt with by_reference or by_value delivery."
+              : "Verifier client identifier prefix. redirect_uri is delivered only as a plain, unsigned Authorization Request.",
           },
           request_delivery: {
             type: "string",
@@ -813,8 +815,11 @@ export function components(issuerIds: readonly string[]): JsonRecord {
           },
           client_metadata: {
             oneOf: [{ type: "object", additionalProperties: true }, { type: "null" }],
-            description:
-              'Overrides individual members of the generated verifier metadata: a supplied member wins, an omitted member keeps its generated value, and a member set to null is dropped. The merge is one level deep, so supplying jwks replaces the whole key set. Use null for the whole object to omit the parameter, which is supported only with direct_post. Top-level only; a value inside presentation_request is ignored. Narrow the advertised response encryption with {"encrypted_response_enc_values_supported":["A128GCM"]} to give the Wallet a single JWE enc choice. For direct_post.jwt the merged metadata must keep the session\'s generated encryption public key, compared by RFC 7638 thumbprint so that alg, use, and kid may be altered or omitted; replacing or dropping jwks requires allow_undecryptable_response.',
+            description: `Overrides individual members of the generated verifier metadata: a supplied member wins, an omitted member keeps its generated value, and a member set to null is dropped. The merge is one level deep, so supplying jwks replaces the whole key set. Use null for the whole object to omit the parameter for unencrypted responses. Top-level only; a value inside presentation_request is ignored. Narrow the advertised response encryption with {"encrypted_response_enc_values_supported":["A128GCM"]} to give the Wallet a single JWE enc choice. For direct_post.jwt the merged metadata must keep the session's generated encryption public key, compared by RFC 7638 thumbprint so that alg, use, and kid may be altered or omitted; replacing or dropping jwks requires allow_undecryptable_response.${
+              federationEnabled
+                ? " Exception: under openid_federation the Wallet ignores inline metadata and uses the Trust Chain keys. Null is allowed even for encrypted responses."
+                : ""
+            }`,
           },
           allow_undecryptable_response: {
             type: "boolean",

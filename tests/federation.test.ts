@@ -28,13 +28,17 @@ import {
   initIssuer,
   loadIssuerFederationJwks,
   loadIssuerJwks,
+  loadVerifierFederationJwks,
 } from "../src/config/key-material.js";
 import { loadConfig } from "../src/config/load.js";
 import {
   issuerCertificatePath,
   issuerFederationPrivateJwkPath,
   privateJwkPath,
+  verifierEncryptionPrivateJwkPath,
+  verifierFederationPrivateJwkPath,
 } from "../src/config/paths.js";
+import { verifierEntityId } from "../src/config/verifier-identity.js";
 import {
   resolvedIssuerConfigurationById,
   resolvedIssuerConfigurations,
@@ -45,7 +49,10 @@ import {
   ENTITY_STATEMENT_MEDIA_TYPE,
   signIssuerEntityConfiguration,
 } from "../src/federation/entity-configuration.js";
-import { issuerFederationRegistration } from "../src/federation/registration.js";
+import {
+  issuerFederationRegistration,
+  verifierFederationRegistration,
+} from "../src/federation/registration.js";
 import { createApp } from "../src/server/app.js";
 import type { AppConfig, JsonRecord } from "../src/types.js";
 
@@ -108,7 +115,7 @@ async function signedEntityStatement(options: {
     .sign(await importJWK(options.privateJwk, "ES256"));
 }
 
-describe("OpenID Federation issuer leaf entities", () => {
+describe("OpenID Federation leaf entities", () => {
   it("validates environment-only federation settings", () => {
     expect(resolveFederationSettings({})).toEqual({ enabled: false, authority_hints: [] });
     expect(() =>
@@ -117,16 +124,23 @@ describe("OpenID Federation issuer leaf entities", () => {
         FEDERATION_AUTHORITY_HINTS: '["http://federation.test.example"]',
       }),
     ).toThrow("HTTPS Entity Identifiers");
+    const env = {
+      FEDERATION_ENABLED: "true",
+      FEDERATION_AUTHORITY_HINTS: JSON.stringify([TRUST_ANCHOR]),
+    };
+    expect(loadConfig(dataDir, env).federation.enabled).toBe(true);
     expect(() =>
-      loadConfig(dataDir, {
-        FEDERATION_ENABLED: "true",
-        FEDERATION_AUTHORITY_HINTS: JSON.stringify([TRUST_ANCHOR]),
-      }),
-    ).not.toThrow();
+      loadConfig(dataDir, { ...env, PUBLIC_BASE_URL: "http://verifier.example.test" }),
+    ).toThrow("public_base_url must contain HTTPS Entity Identifiers");
   });
 
-  it("provisions distinct persistent federation identities for every configured issuer", async () => {
+  it("provisions distinct persistent federation identities without rotating verifier keys", async () => {
     const allIssuers = resolvedIssuerConfigurations(config);
+    const verifierKeys = [
+      verifierEncryptionPrivateJwkPath(dataDir),
+      verifierFederationPrivateJwkPath(dataDir),
+    ];
+    const originalKeys = verifierKeys.map((path) => readFileSync(path, "utf8"));
     const before = allIssuers.map((issuer) =>
       readFileSync(issuerFederationPrivateJwkPath(issuer.materialDirectory), "utf8"),
     );
@@ -136,6 +150,7 @@ describe("OpenID Federation issuer leaf entities", () => {
       data_dir: dataDir,
     });
 
+    expect(verifierKeys.map((path) => readFileSync(path, "utf8"))).toEqual(originalKeys);
     const privateJwks = allIssuers.map(
       (issuer) =>
         JSON.parse(
@@ -347,19 +362,71 @@ describe("OpenID Federation issuer leaf entities", () => {
     }
   });
 
-  it("validates a registered leaf through an @oidfed/core Trust Chain", async () => {
+  it("exports the verifier Trust Anchor registration entry without private material", () => {
+    const entityId = verifierEntityId(config);
+    expect(entityId).toBe(`${config.public_base_url}/openid4vp`);
+    const registration = verifierFederationRegistration(config);
+    expect(registration).toMatchObject({
+      entity_id: entityId,
+      enabled: true,
+      entity_types: ["openid_credential_verifier"],
+      constraints: { max_path_length: 0 },
+    });
+    expect(registration).not.toHaveProperty("issuer_configuration_id");
+    const verifierJwks = loadVerifierFederationJwks(config);
+    expect(verifierJwks).toEqual(registration.jwks);
+    expect(verifierJwks.keys.length).toBeGreaterThan(0);
+    for (const jwk of verifierJwks.keys) {
+      for (const member of PRIVATE_JWK_MEMBERS) expect(jwk).not.toHaveProperty(member);
+    }
+    expect(JSON.stringify(registration)).not.toContain('"d"');
+  });
+
+  it("validates a registered verifier leaf through an @oidfed/core Trust Chain", async () => {
+    const app = createApp(config);
+    const entityId = verifierEntityId(config);
+    const leafResponse = await request(app)
+      .get("/openid4vp/.well-known/openid-federation")
+      .expect(200);
+    expect(leafResponse.headers["content-type"]).toContain(ENTITY_STATEMENT_MEDIA_TYPE);
+    const leaf = leafResponse.text;
+    const verifierJwks = loadVerifierFederationJwks(config) as unknown as { keys: JWK[] };
+    const verified = await jwtVerify(leaf, createLocalJWKSet(verifierJwks), {
+      typ: "entity-statement+jwt",
+      issuer: entityId,
+      subject: entityId,
+    });
+    expect(decodeProtectedHeader(leaf)).toMatchObject({
+      alg: "ES256",
+      typ: "entity-statement+jwt",
+    });
+    expect((verified.payload as JsonRecord).authority_hints).toEqual([TRUST_ANCHOR]);
+    expect((verified.payload as JsonRecord).jwks).toEqual(verifierJwks);
+
+    await request(createApp({ ...config, federation: { enabled: false, authority_hints: [] } }))
+      .get("/openid4vp/.well-known/openid-federation")
+      .expect(404);
+
+    await validateRegisteredLeaf(entityId, leaf, verifierJwks);
+  });
+
+  it("validates a registered issuer leaf through an @oidfed/core Trust Chain", async () => {
     const issuer = resolvedIssuerConfigurationById(config, "eu-pid-device-bound");
     if (!issuer) throw new Error("device-bound issuer unavailable");
     const leaf = await entityConfiguration(issuer.id);
+    const leafJwks = loadIssuerFederationJwks(issuer) as unknown as { keys: JWK[] };
+    await validateRegisteredLeaf(issuer.issuerIdentifier, leaf, leafJwks);
+  });
+
+  async function validateRegisteredLeaf(entityId: string, leaf: string, leafJwks: { keys: JWK[] }) {
     const trustAnchor = await signingJwk();
     const trustAnchorKid = trustAnchor.publicJwk.kid;
     if (typeof trustAnchorKid !== "string") throw new Error("Trust Anchor key has no kid");
-    const leafJwks = loadIssuerFederationJwks(issuer) as unknown as { keys: JWK[] };
     const subordinateStatement = await signedEntityStatement({
       privateJwk: trustAnchor.privateJwk,
       kid: trustAnchorKid,
       issuer: TRUST_ANCHOR,
-      subject: issuer.issuerIdentifier,
+      subject: entityId,
       claims: {
         jwks: leafJwks,
         constraints: { max_path_length: 0 },
@@ -387,10 +454,7 @@ describe("OpenID Federation issuer leaf entities", () => {
     ]);
     const fetchStub = async (input: string | URL | Request): Promise<Response> => {
       const url = new URL(input instanceof Request ? input.url : input.toString());
-      if (
-        `${url.origin}${url.pathname}` ===
-        `${issuer.issuerIdentifier}/.well-known/openid-federation`
-      ) {
+      if (`${url.origin}${url.pathname}` === `${entityId}/.well-known/openid-federation`) {
         return new Response(leaf, { headers: { "content-type": ENTITY_STATEMENT_MEDIA_TYPE } });
       }
       if (`${url.origin}${url.pathname}` === `${TRUST_ANCHOR}/.well-known/openid-federation`) {
@@ -406,7 +470,7 @@ describe("OpenID Federation issuer leaf entities", () => {
       return new Response("not found", { status: 404 });
     };
 
-    const resolved = await resolveTrustChains(issuer.issuerIdentifier as EntityId, anchors, {
+    const resolved = await resolveTrustChains(entityId as EntityId, anchors, {
       httpClient: fetchStub,
     });
     expect(resolved.errors).toEqual([]);
@@ -432,18 +496,23 @@ describe("OpenID Federation issuer leaf entities", () => {
       { httpClient: fetchStub },
     );
     expect(invalid.valid).toBe(false);
-  });
+  }
 
   it("fails safely when enabled federation material is missing", () => {
     const issuer = resolvedIssuerConfigurationById(config, "eu-pid-jwt-proof-only");
     if (!issuer) throw new Error("JWT-only issuer unavailable");
-    const path = issuerFederationPrivateJwkPath(issuer.materialDirectory);
-    const original = readFileSync(path, "utf8");
-    try {
-      unlinkSync(path);
-      expect(() => createApp(config)).toThrow("is missing federation material");
-    } finally {
-      writeFileSync(path, original);
+    for (const path of [
+      issuerFederationPrivateJwkPath(issuer.materialDirectory),
+      verifierFederationPrivateJwkPath(dataDir),
+      verifierEncryptionPrivateJwkPath(dataDir),
+    ]) {
+      const original = readFileSync(path, "utf8");
+      try {
+        unlinkSync(path);
+        expect(() => createApp(config)).toThrow(path);
+      } finally {
+        writeFileSync(path, original, { mode: 0o600 });
+      }
     }
   });
 });

@@ -8,13 +8,21 @@ import {
   webhookCallbackUrl,
 } from "../attestbook/subscription.js";
 import { resolveListenAddr } from "../config/environment.js";
-import { initIssuer, loadIssuerFederationJwks } from "../config/key-material.js";
+import {
+  initIssuer,
+  loadIssuerFederationJwks,
+  loadVerifierFederationJwks,
+} from "../config/key-material.js";
 import { loadConfig } from "../config/load.js";
+import { verifierEntityId } from "../config/verifier-identity.js";
 import {
   allResolvedIssuerConfigurations,
   resolvedIssuerConfigurations,
 } from "../configurations/registry.js";
-import { issuerFederationRegistration } from "../federation/registration.js";
+import {
+  issuerFederationRegistration,
+  verifierFederationRegistration,
+} from "../federation/registration.js";
 import { credoOpenId4VciIssuer } from "../openid4vci/credo-issuer.js";
 import { createApp } from "../server/app.js";
 import { CaptureStore } from "../state.js";
@@ -105,7 +113,7 @@ export async function runCli(argv: readonly string[], output: CliOutput): Promis
     if (selectedIssuers.length === 0) {
       throw new Error(`Unknown or disabled issuer configuration '${issuerConfigurationId ?? ""}'`);
     }
-    const entries = selectedIssuers.map((issuer) =>
+    const entries: JsonRecord[] = selectedIssuers.map((issuer) =>
       command === "federation-jwks"
         ? {
             issuer_configuration_id: issuer.id,
@@ -114,6 +122,13 @@ export async function runCli(argv: readonly string[], output: CliOutput): Promis
           }
         : issuerFederationRegistration(issuer),
     );
+    if (!issuerConfigurationId) {
+      entries.push(
+        command === "federation-jwks"
+          ? { entity_id: verifierEntityId(config), jwks: loadVerifierFederationJwks(config) }
+          : verifierFederationRegistration(config),
+      );
+    }
     output.log(JSON.stringify(issuerConfigurationId ? entries[0] : entries, null, 2));
     return;
   }

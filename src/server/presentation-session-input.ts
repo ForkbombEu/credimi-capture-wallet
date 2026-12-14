@@ -38,6 +38,7 @@ export const VP_CLIENT_ID_SCHEMES: OpenId4VpClientIdScheme[] = [
   "x509_san_dns",
   "decentralized_identifier",
   "verifier_attestation",
+  "openid_federation",
   "redirect_uri",
 ];
 
@@ -223,6 +224,13 @@ export async function validateVpSessionCombination(
   config: AppConfig,
   options: VpSessionOptions,
 ): Promise<VpInputRejection | undefined> {
+  if (options.selectedClientIdScheme === "openid_federation") {
+    if (!config.federation.enabled) return rejection("unsupported_client_id_scheme");
+    if (options.dcApi) return rejection("client_id_scheme_unsupported_for_dc_api");
+    if (options.selectedRequestDelivery === "plain") {
+      return rejection("openid_federation_requires_signed_request");
+    }
+  }
   const deliveryError = validateDeliveryCombination(options);
   if (deliveryError) return deliveryError;
   const signatureError = await validateSignatureCombination(config, options);
@@ -298,7 +306,11 @@ function validateAttestationCombination(options: VpSessionOptions): VpInputRejec
 }
 
 function validateEncryptionCombination(options: VpSessionOptions): VpInputRejection | undefined {
-  if (options.clientMetadata === null && isEncryptedResponseMode(options.selectedResponseMode)) {
+  if (
+    options.clientMetadata === null &&
+    isEncryptedResponseMode(options.selectedResponseMode) &&
+    options.selectedClientIdScheme !== "openid_federation"
+  ) {
     return rejection("client_metadata_required_for_encrypted_response");
   }
   if (options.allowUndecryptableResponse && !options.clientMetadata) {

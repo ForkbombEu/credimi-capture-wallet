@@ -5,6 +5,7 @@ import {
   issuerLabel,
   launcherRowHtml,
   launcherTopbarHtml,
+  linkCardHtml,
   sectionIntroHtml,
 } from "./launcher.js";
 import type { IssuerCredentialChoices } from "./launcher.js";
@@ -20,6 +21,8 @@ export interface VerifierPageOptions {
   readonly groups: readonly IssuerCredentialChoices[];
   readonly fcafScenariosEnabled: boolean;
   readonly parameters: PresentationParameterValues;
+  /** Absent when OpenID Federation is disabled. */
+  readonly federationEntityConfigurationUrl?: string;
 }
 /**
  * The operator page of the OpenID4VP verifier. Each credential choice carries the DCQL query the
@@ -27,6 +30,7 @@ export interface VerifierPageOptions {
  * `POST /openid4vp/sessions` API without a verifier-side catalogue lookup.
  */
 export function verifierPage(options: VerifierPageOptions): string {
+  const { federationEntityConfigurationUrl } = options;
   return htmlPage({
     title: "OpenID4VP verifier",
     body: [
@@ -52,6 +56,28 @@ export function verifierPage(options: VerifierPageOptions): string {
       presentationFormHtml(options),
       "</div>",
       "</section>",
+      ...(federationEntityConfigurationUrl
+        ? [
+            '<section class="page-section page-section-white" aria-labelledby="verifier-metadata-title">',
+            '<div class="container">',
+            sectionIntroHtml({
+              tag: "h2",
+              id: "verifier-metadata-title",
+              title: "Metadata",
+              paragraphsHtml: [
+                "The metadata this verifier publishes. Each card opens the document in a new tab.",
+              ],
+            }),
+            '<nav class="link-cards" aria-label="Verifier metadata">',
+            linkCardHtml(
+              "OpenID Federation entity configuration",
+              federationEntityConfigurationUrl,
+            ),
+            "</nav>",
+            "</div>",
+            "</section>",
+          ]
+        : []),
       "</main>",
       "<script>",
       launcherScript(),

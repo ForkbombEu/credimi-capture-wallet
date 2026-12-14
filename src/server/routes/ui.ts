@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Express } from "express";
 import QRCode from "qrcode";
 import { attestbookIntegration } from "../../attestbook/integration.js";
+import { verifierEntityId } from "../../config/verifier-identity.js";
 import { resolvedIssuerConfigurations } from "../../configurations/registry.js";
 import { PID_FIXTURE_IDS } from "../../configurations/shared/pid-fixtures.js";
 import type { ResolvedIssuerConfiguration } from "../../configurations/types.js";
@@ -67,12 +68,17 @@ export function registerUiRoutes(app: Express, ctx: ServerContext): void {
   const presentationParameters: PresentationParameterValues = {
     responseModes: OPENID4VP_RESPONSE_MODE_VALUES,
     requestDeliveries: VP_REQUEST_DELIVERIES,
-    clientIdSchemes: VP_CLIENT_ID_SCHEMES,
+    clientIdSchemes: config.federation.enabled
+      ? VP_CLIENT_ID_SCHEMES
+      : VP_CLIENT_ID_SCHEMES.filter((scheme) => scheme !== "openid_federation"),
   };
-  // An issuer's OpenID Federation Entity Configuration, published only when federation is enabled.
+  // OpenID Federation Entity Configurations are published only when federation is enabled.
   const federationEntityConfigurationUrl = config.federation.enabled
     ? (issuer: ResolvedIssuerConfiguration) =>
         `${issuer.issuerIdentifier}/.well-known/openid-federation`
+    : undefined;
+  const verifierFederationEntityConfigurationUrl = config.federation.enabled
+    ? `${verifierEntityId(config)}/.well-known/openid-federation`
     : undefined;
 
   app.get("/", async (_req, res, next) => {
@@ -84,6 +90,9 @@ export function registerUiRoutes(app: Express, ctx: ServerContext): void {
           issuanceParameters,
           presentationParameters,
           ...(federationEntityConfigurationUrl ? { federationEntityConfigurationUrl } : {}),
+          ...(verifierFederationEntityConfigurationUrl
+            ? { verifierFederationEntityConfigurationUrl }
+            : {}),
         }),
       );
     } catch (error) {
@@ -125,6 +134,9 @@ export function registerUiRoutes(app: Express, ctx: ServerContext): void {
           groups: await issuerCredentialChoices(config, store),
           fcafScenariosEnabled: config.fcaf_scenarios_enabled,
           parameters: presentationParameters,
+          ...(verifierFederationEntityConfigurationUrl
+            ? { federationEntityConfigurationUrl: verifierFederationEntityConfigurationUrl }
+            : {}),
         }),
       );
     } catch (error) {

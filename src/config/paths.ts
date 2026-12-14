@@ -32,6 +32,18 @@ export function issuerFederationJwksPath(materialDirectory: string): string {
   return join(materialDirectory, "federation", FEDERATION_JWKS_FILE);
 }
 
+export function verifierFederationPrivateJwkPath(dataDir: string): string {
+  return join(dataDir, "verifier", "federation", FEDERATION_PRIVATE_JWK_FILE);
+}
+
+export function verifierFederationJwksPath(dataDir: string): string {
+  return join(dataDir, "verifier", "federation", FEDERATION_JWKS_FILE);
+}
+
+export function verifierEncryptionPrivateJwkPath(dataDir: string): string {
+  return join(dataDir, "verifier", "verifier-encryption-private-jwk.json");
+}
+
 export function verifierPrivateJwkPath(dataDir: string): string {
   return join(dataDir, "verifier", "verifier-private-jwk.json");
 }

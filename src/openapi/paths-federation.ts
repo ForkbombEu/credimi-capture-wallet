@@ -33,6 +33,28 @@ export function federationPaths(
               },
             },
           },
+          "/openid4vp/.well-known/openid-federation": {
+            get: {
+              tags: ["OpenID Federation"],
+              operationId: "verifierFederationEntityConfiguration",
+              summary: "Get the OpenID4VP verifier OpenID Federation Entity Configuration",
+              description:
+                "Self-signed Entity Configuration whose Entity Identifier is the public base URL followed by /openid4vp.",
+              responses: {
+                "200": {
+                  description: "Self-signed OpenID Federation Entity Configuration.",
+                  content: {
+                    "application/entity-statement+jwt": {
+                      schema: {
+                        type: "string",
+                        description: "Compact JWS Entity Configuration.",
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
         }
       : {}),
   };

@@ -678,6 +678,33 @@ describe("capture issuer server", () => {
     expect(session.authorization_request.dcql_query).toEqual(dcqlQuery);
   });
 
+  it("exposes verifier federation metadata and the openid_federation Client Identifier only when enabled", async () => {
+    const federationUrl = `${config.public_base_url}/openid4vp/.well-known/openid-federation`;
+    const disabledApp = createApp(config);
+    for (const path of ["/", "/openid4vp"]) {
+      const page = await request(disabledApp).get(path);
+      expect(page.status, path).toBe(200);
+      expect(page.text).toContain('<option value="x509_hash">x509_hash</option>');
+      expect(page.text).not.toContain('<option value="openid_federation">');
+      expect(page.text).not.toContain("OpenID Federation entity configuration");
+    }
+
+    const enabledApp = createApp({
+      ...config,
+      federation: { enabled: true, authority_hints: ["https://trust-anchor.example.test"] },
+    });
+    for (const path of ["/", "/openid4vp"]) {
+      const page = await request(enabledApp).get(path);
+      expect(page.status, path).toBe(200);
+      expect(page.text).toContain('<option value="openid_federation">openid_federation</option>');
+      expect(page.text).toContain(
+        `<a class="link-card" href="${federationUrl}" target="_blank" rel="noreferrer"><h3>OpenID Federation entity configuration</h3>`,
+      );
+    }
+    const verifierPage = await request(enabledApp).get("/openid4vp");
+    expect(verifierPage.text).toContain('id="verifier-metadata-title"');
+  });
+
   it("serves the Credimi logo asset for the launcher topbar", async () => {
     const app = createApp(config);
     const response = await request(app).get("/assets/credimi_logo.svg");

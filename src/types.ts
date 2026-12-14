@@ -133,7 +133,7 @@ export interface AppConfig {
   status_list_timeout_ms: number;
   status_list_trusted_certificates: string[];
   /**
-   * Optional OpenID Federation leaf-entity publishing for every enabled Credential Issuer.
+   * Optional OpenID Federation leaf-entity publishing for enabled Credential Issuers and the Verifier.
    * It is configured from environment variables so Trust Anchor selection is not persisted in
    * issuer material.
    */

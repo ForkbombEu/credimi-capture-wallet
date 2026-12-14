@@ -4,9 +4,11 @@ import {
   verifierAttestationIssuerPublicJwk,
   verifierDidDocument,
 } from "../../config/verifier-identity.js";
+import { ENTITY_STATEMENT_MEDIA_TYPE } from "../../federation/entity-configuration.js";
 import { apiDocsPage } from "../../openapi/docs-page.js";
 import { openApiDocument } from "../../openapi/document.js";
 import { verifierClientIdentifiers } from "../../openid4vp/authorization-request.js";
+import { credoOpenId4VpVerifier } from "../../openid4vp/credo-verifier.js";
 import type { ServerContext } from "../context.js";
 
 /** The brand font files `src/design/style.css` declares; nothing else is served from there. */
@@ -48,6 +50,18 @@ export function registerPublicProtocolRoutes(app: Express, ctx: ServerContext): 
   app.get("/healthz", (_req, res) => {
     res.json({ status: "ok" });
   });
+
+  if (config.federation.enabled) {
+    app.get("/openid4vp/.well-known/openid-federation", async (_req, res, next) => {
+      try {
+        const verifier = await credoOpenId4VpVerifier(config);
+        const statement = await verifier.signEntityConfiguration(config.federation.authority_hints);
+        res.type(ENTITY_STATEMENT_MEDIA_TYPE).send(statement);
+      } catch (error) {
+        next(error);
+      }
+    });
+  }
 
   app.get("/openid4vp/did.json", (_req, res) => {
     res.type("application/did+json").json(verifierDidDocument(config));
