@@ -475,7 +475,12 @@ export class CredoOpenId4VpVerifier {
     authorizationRequestPayload: unknown,
     responseEncryptionKey: Kms.KmsKeyReference | undefined,
   ): Promise<WalletAuthorizationResponse | undefined> {
-    if (!isEncryptedResponseMode(session.response_mode)) {
+    // Section 8.3.1: a Wallet unable to encrypt may send its error response without encryption.
+    const unencryptedError =
+      session.response_mode === "direct_post.jwt" &&
+      body.response === undefined &&
+      typeof body.error === "string";
+    if (!isEncryptedResponseMode(session.response_mode) || unencryptedError) {
       const response = normalizeAuthorizationResponse(body);
       return response === undefined ? undefined : { response };
     }

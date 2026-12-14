@@ -376,6 +376,56 @@ describe("capture issuer server", () => {
     );
   });
 
+  it("acknowledges an unencrypted error response to a direct_post.jwt request", async () => {
+    const app = createApp(config);
+    const session = await postJson<VpSessionCreateResponse>(app, "/openid4vp/sessions", {
+      presentation_request: { dcql_query: dcqlForClaims(["family_name"]) },
+    });
+    expect(session.authorization_request.response_mode).toBe("direct_post.jwt");
+    const errorResponse = {
+      error: "access_denied",
+      error_description: "The Wallet cannot encrypt the response",
+      state: session.authorization_request.state,
+    };
+
+    const response = await request(app)
+      .post(`/openid4vp/sessions/${session.session_id}/response`)
+      .type("form")
+      .send(errorResponse);
+
+    expect(response.status, response.text).toBe(200);
+    expect(response.body).toEqual({});
+    const capture = await getJson<VpSessionResponse>(
+      app,
+      `/openid4vp/sessions/${session.session_id}`,
+    );
+    expect(capture.status).toBe("presentation_invalid");
+    expect(capture.raw?.presentation_response).toEqual(errorResponse);
+    expect(capture.raw?.presentation_response_decrypted).toEqual(errorResponse);
+  });
+
+  it("rejects an unencrypted VP token sent to a direct_post.jwt request", async () => {
+    const app = createApp(config);
+    const session = await postJson<VpSessionCreateResponse>(app, "/openid4vp/sessions", {
+      presentation_request: { dcql_query: dcqlForClaims(["family_name"]) },
+    });
+    const presentation = await sdJwtPresentation({
+      credential: await pidSdJwtCredential(),
+      authorizationRequest: session.authorization_request,
+      disclosedClaims: ["family_name"],
+    });
+
+    const response = await request(app)
+      .post(`/openid4vp/sessions/${session.session_id}/response`)
+      .send({
+        state: session.authorization_request.state,
+        vp_token: { query_0: [presentation] },
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({ error: "invalid_presentation" });
+  });
+
   it("retains an encrypted VP token after Credo rejects its DCQL match", async () => {
     const app = createApp(config);
     const session = await postJson<VpSessionCreateResponse>(app, "/openid4vp/sessions", {
