@@ -48,6 +48,15 @@ export function verifierPrivateJwkPath(dataDir: string): string {
   return join(dataDir, "verifier", "verifier-private-jwk.json");
 }
 
+/** The RSA key, and certificate, behind `request_behavior.signing_algorithm: "PS384"`. */
+export function verifierRsaPrivateJwkPath(dataDir: string): string {
+  return join(dataDir, "verifier", "verifier-rsa-private-jwk.json");
+}
+
+export function verifierRsaCertificatePath(dataDir: string): string {
+  return join(dataDir, "verifier", "verifier-rsa-certificate.pem");
+}
+
 export function verifierJwksPath(dataDir: string): string {
   return join(dataDir, "verifier", "verifier-jwks.json");
 }

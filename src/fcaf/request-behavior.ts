@@ -1,5 +1,9 @@
 import { isRecord } from "../shared/json.js";
-import type { VpRequestBehavior, VpRequestUriResponseBehavior } from "../types.js";
+import type {
+  VpMultisignedPlacement,
+  VpRequestBehavior,
+  VpRequestUriResponseBehavior,
+} from "../types.js";
 
 /**
  * Replaces the signature of an already signed Request Object with one that cannot verify, keeping
@@ -34,6 +38,11 @@ export function requestBehaviorOrNull(value: unknown): VpRequestBehavior | null 
       behavior.signature = memberValue;
       continue;
     }
+    if (member === "signing_algorithm") {
+      if (memberValue !== "PS384") return null;
+      behavior.signing_algorithm = memberValue;
+      continue;
+    }
     if (member === "signing_key") {
       if (memberValue !== "unrelated") return null;
       behavior.signing_key = memberValue;
@@ -49,6 +58,12 @@ export function requestBehaviorOrNull(value: unknown): VpRequestBehavior | null 
         return null;
       }
       behavior.certificate_chain = memberValue;
+      continue;
+    }
+    if (member === "multisigned_placement") {
+      const placement = multisignedPlacementOrNull(memberValue);
+      if (!placement) return null;
+      behavior.multisigned_placement = placement;
       continue;
     }
     if (member === "wallet_nonce") {
@@ -72,6 +87,23 @@ export function requestBehaviorOrNull(value: unknown): VpRequestBehavior | null 
     return null;
   }
   return Object.keys(behavior).length === 0 ? null : behavior;
+}
+
+const MULTISIGNED_PLACEMENTS = {
+  client_id: "payload",
+  verifier_info: "payload",
+  nonce: "protected_header",
+} as const;
+
+function multisignedPlacementOrNull(value: unknown): VpMultisignedPlacement | null {
+  if (!isRecord(value)) return null;
+  const placement: Record<string, string> = {};
+  for (const [member, memberValue] of Object.entries(value)) {
+    const allowed = MULTISIGNED_PLACEMENTS[member as keyof typeof MULTISIGNED_PLACEMENTS];
+    if (allowed === undefined || memberValue !== allowed) return null;
+    placement[member] = allowed;
+  }
+  return Object.keys(placement).length === 0 ? null : (placement as VpMultisignedPlacement);
 }
 
 function requestUriResponseOrNull(value: unknown): VpRequestUriResponseBehavior | null {

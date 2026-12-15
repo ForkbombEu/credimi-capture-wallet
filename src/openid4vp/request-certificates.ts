@@ -10,6 +10,8 @@ import {
   verifierCaCertificatePath,
   verifierCertificatePath,
   verifierPrivateJwkPath,
+  verifierRsaCertificatePath,
+  verifierRsaPrivateJwkPath,
 } from "../config/paths.js";
 import type {
   AppConfig,
@@ -89,6 +91,26 @@ export function verifierChainWithTrustAnchor(config: AppConfig): RequestSigningM
       readFileSync(verifierPrivateJwkPath(config.data_dir), "utf8"),
     ) as JsonRecord,
     x5c: [encodeDer(leaf), encodeDer(trustAnchor)],
+  };
+}
+
+/**
+ * The persistent RSA verifier key and certificate, signing under PS384. A Wallet trusts the
+ * certificate the same way it trusts the ES256 verifier certificate.
+ */
+export function verifierRsaSigningMaterial(config: AppConfig): RequestSigningMaterial {
+  return {
+    privateJwk: JSON.parse(
+      readFileSync(verifierRsaPrivateJwkPath(config.data_dir), "utf8"),
+    ) as JsonRecord,
+    x5c: [
+      encodeDer(
+        X509Certificate.fromEncodedCertificate(
+          readFileSync(verifierRsaCertificatePath(config.data_dir), "utf8"),
+        ),
+      ),
+    ],
+    alg: "PS384",
   };
 }
 

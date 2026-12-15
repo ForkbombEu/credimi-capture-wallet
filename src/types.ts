@@ -98,6 +98,8 @@ export type RequestCertificateFixture =
 export interface RequestSigningMaterial {
   privateJwk: JsonRecord;
   x5c?: string[];
+  /** The JWS algorithm to sign with; absent means ES256. */
+  alg?: "PS384";
 }
 
 export interface AppConfig {
@@ -579,7 +581,26 @@ export interface VpVerifierAttestation {
   signature?: "corrupt";
 }
 
+/**
+ * Where a multisigned DC API request (Appendix A.3.2.2) carries members that belong elsewhere:
+ * `client_id` and `verifier_info` in the shared payload instead of the protected headers, and
+ * `nonce` in the protected headers instead of the payload. Each is a deliberate defect.
+ */
+export interface VpMultisignedPlacement {
+  client_id?: "payload";
+  verifier_info?: "payload";
+  nonce?: "protected_header";
+}
+
 export interface VpRequestBehavior {
+  /**
+   * Sign the Request Object with the persistent RSA verifier key under PS384 instead of ES256. The
+   * Client Identifier becomes the `x509_hash` of the RSA certificate and the verifier expects the
+   * response under it, so the only difference from a normal request is the algorithm and key.
+   */
+  signing_algorithm?: "PS384";
+  /** Misplace a member of a multisigned DC API request. Requires `request_delivery: multisigned`. */
+  multisigned_placement?: VpMultisignedPlacement;
   /** Deliver a Request Object whose signature does not verify. */
   signature?: "corrupt";
   /**

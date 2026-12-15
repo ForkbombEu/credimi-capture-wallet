@@ -13,6 +13,7 @@ import {
   generateRequestCertificateMaterial,
   generateUnrelatedSigningKey,
   verifierChainWithTrustAnchor,
+  verifierRsaSigningMaterial,
 } from "../openid4vp/request-certificates.js";
 import type { CaptureStore } from "../state.js";
 import type {
@@ -219,6 +220,7 @@ async function requestSigningMaterialOrUndefined(
     return generateRequestCertificateMaterial(behavior.certificate_chain);
   }
   if (behavior?.signing_key === "unrelated") return generateUnrelatedSigningKey();
+  if (behavior?.signing_algorithm) return verifierRsaSigningMaterial(config);
   return undefined;
 }
 

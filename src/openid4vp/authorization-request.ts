@@ -167,10 +167,11 @@ export async function signPresentationAuthorizationRequest(
         "utf8",
       ),
     )) as JWK;
-  const key = await importJWK(privateJwk, "ES256");
+  const alg = options.material?.alg ?? "ES256";
+  const key = await importJWK(privateJwk, alg);
   const header = applyRequestMutationEdits(
     {
-      alg: "ES256",
+      alg,
       typ: "oauth-authz-req+jwt",
       ...(isDid ? { kid: `${verifierDid(config)}#${VERIFIER_DID_KEY_ID}` } : {}),
       // Section 5.10 carries the attestation in the `jwt` header, and the key it confirms is the

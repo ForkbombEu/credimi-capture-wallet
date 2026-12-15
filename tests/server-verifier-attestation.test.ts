@@ -6,8 +6,9 @@ import type { Express } from "express";
 import { type JWK, compactVerify, decodeJwt, decodeProtectedHeader, importJWK } from "jose";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createJwkSigningContext, initIssuer } from "../src/config/key-material.js";
+import { initIssuer } from "../src/config/key-material.js";
 import { verifierCertificatePath, verifierPrivateJwkPath } from "../src/config/paths.js";
+import { createSigningContext } from "../src/config/signing-context.js";
 import { createApp } from "../src/server/app.js";
 import type { JsonRecord } from "../src/types.js";
 import { getJson, postJson } from "./support/http.js";
@@ -212,7 +213,7 @@ describe("verifier attestation requests under a certificate with only a URI SAN"
           basicConstraints: { ca: false },
         },
       },
-      new CredoWebCrypto(createJwkSigningContext(privateJwk, String(privateJwk.kid)) as never),
+      new CredoWebCrypto(createSigningContext(privateJwk, String(privateJwk.kid)) as never),
     );
     writeFileSync(verifierCertificatePath(uriSanDataDir), certificate.toString("pem"));
   });

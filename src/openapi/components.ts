@@ -1020,6 +1020,12 @@ export function components(issuerIds: readonly string[], federationEnabled = fal
         description:
           "Test-only, refused unless the deployment sets FCAF_SCENARIOS_ENABLED. Request-delivery behaviours that are not payload values, so a request_mutation pointer cannot express them.",
         properties: {
+          signing_algorithm: {
+            type: "string",
+            enum: ["PS384"],
+            description:
+              "Sign the Request Object with the persistent RSA verifier key under PS384 instead of ES256. The Client Identifier becomes the x509_hash of the RSA certificate, which is the leaf in x5c, and the verifier expects the response under it, so a presentation to this request verifies normally. Needs verifier/verifier-rsa-private-jwk.json and verifier-rsa-certificate.pem, which init creates when FCAF_SCENARIOS_ENABLED is set (otherwise verifier_rsa_material_not_configured). Requires the x509_hash Client Identifier Prefix and excludes signing_key and certificate_chain; not available for multisigned delivery. A Wallet has to be configured to trust the RSA certificate.",
+          },
           signing_key: {
             type: "string",
             enum: ["unrelated"],
@@ -1036,6 +1042,32 @@ export function components(issuerIds: readonly string[], federationEnabled = fal
             ],
             description:
               "Present a different X.509 chain in x5c. The generated chains come from the same Credo X.509 path the service uses for its own material; the request stays validly signed by that chain's leaf key and the x509_hash Client Identifier is recomputed from it, so the chain is the only defect. with_trust_anchor instead delivers [deployed verifier certificate, configured CA certificate] signed by the normal key, with the Client Identifier unchanged, so the trust anchor inside x5c is the only defect; a Wallet is expected to reject it (WS_RP_SM_RpIntegrity__025). The CA is read from verifier/verifier-ca-certificate.pem in the data directory: its absence is refused with verifier_ca_certificate_not_configured, and a CA that does not validate the deployed verifier certificate under Credo's chain validation with verifier_ca_certificate_invalid. Requires the x509_hash client identifier prefix.",
+          },
+          multisigned_placement: {
+            type: "object",
+            minProperties: 1,
+            additionalProperties: false,
+            description:
+              "Misplaces a member of a multisigned DC API request (Appendix A.3.2.2), which a Wallet must reject. Requires request_delivery multisigned. The request is signed under both Client Identifiers as usual; only where the member sits changes, and the delivered JWS JSON is in the session's dc_api.request.",
+            properties: {
+              client_id: {
+                type: "string",
+                const: "payload",
+                description:
+                  "client_id (the x509_hash identifier) in the shared payload and in no protected header.",
+              },
+              verifier_info: {
+                type: "string",
+                const: "payload",
+                description:
+                  "The supplied verifier_info in the shared payload and in no protected header. Requires presentation_request.verifier_info, which multisigned delivery otherwise refuses.",
+              },
+              nonce: {
+                type: "string",
+                const: "protected_header",
+                description: "nonce in every protected header and not in the payload.",
+              },
+            },
           },
           wallet_nonce: {
             type: "string",

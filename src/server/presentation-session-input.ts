@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { verifierCaCertificatePath } from "../config/paths.js";
+import { verifierCaCertificatePath, verifierRsaCertificatePath } from "../config/paths.js";
 import { requestBehaviorOrNull } from "../fcaf/request-behavior.js";
 import { requestMutationOrNull } from "../fcaf/request-mutation.js";
 import { responseScenarioOrNull } from "../fcaf/response-scenario.js";
@@ -289,6 +289,27 @@ async function validateSignatureCombination(
   if (options.requestBehavior?.certificate_chain === "with_trust_anchor") {
     return validateTrustAnchor(config);
   }
+  return validateSigningAlgorithm(config, options);
+}
+
+function validateSigningAlgorithm(
+  config: AppConfig,
+  options: VpSessionOptions,
+): VpInputRejection | undefined {
+  const behavior = options.requestBehavior;
+  if (!behavior?.signing_algorithm) return undefined;
+  if (behavior.signing_key || behavior.certificate_chain) {
+    return rejection("signing_algorithm_excludes_other_signing_behaviors");
+  }
+  if (options.selectedClientIdScheme !== "x509_hash") {
+    return rejection("signing_algorithm_requires_x509_hash_client_id");
+  }
+  if (!existsSync(verifierRsaCertificatePath(config.data_dir))) {
+    return rejection(
+      "verifier_rsa_material_not_configured",
+      "signing_algorithm needs the RSA verifier key and certificate, which `init` creates when FCAF_SCENARIOS_ENABLED is set",
+    );
+  }
   return undefined;
 }
 
@@ -332,9 +353,17 @@ export function parseVpRequestOverride(options: VpSessionOptions): CheckResult<J
   }
   // Appendix A.3.2.2 binds `verifier_info` to one signature's Client Identifier, and a
   // caller-supplied attestation names only one of the two this request is signed under.
+  const placement = options.requestBehavior?.multisigned_placement;
+  if (placement && options.selectedRequestDelivery !== "multisigned") {
+    return rejection("multisigned_placement_requires_multisigned_request");
+  }
+  if (placement?.verifier_info === "payload" && requestOverride.verifier_info === undefined) {
+    return rejection("multisigned_verifier_info_placement_requires_verifier_info");
+  }
   if (
     options.selectedRequestDelivery === "multisigned" &&
-    requestOverride.verifier_info !== undefined
+    requestOverride.verifier_info !== undefined &&
+    placement?.verifier_info !== "payload"
   ) {
     return rejection("verifier_info_unsupported_for_multisigned");
   }
@@ -399,6 +428,7 @@ function validateMultisigned(options: VpSessionOptions): VpInputRejection | unde
     options.requestBehavior?.signature ||
     options.requestBehavior?.signing_key ||
     options.requestBehavior?.certificate_chain ||
+    options.requestBehavior?.signing_algorithm ||
     options.requestMutation?.request_object_header ||
     options.verifierAttestation
   ) {

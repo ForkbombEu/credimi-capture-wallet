@@ -1219,7 +1219,14 @@ data/verifier/verifier-private-jwk.json
 data/verifier/verifier-certificate.pem
 data/verifier/verifier-jwks.json
 data/verifier/verifier-ca-certificate.pem   (optional, operator-supplied)
+data/verifier/verifier-rsa-private-jwk.json   (only with FCAF_SCENARIOS_ENABLED)
+data/verifier/verifier-rsa-certificate.pem    (only with FCAF_SCENARIOS_ENABLED)
 ```
+
+The two RSA files are created by `init` only when `FCAF_SCENARIOS_ENABLED` is set. They back
+`request_behavior.signing_algorithm: "PS384"`, which signs a Request Object with an RSA key instead of
+the ES256 verifier key; a Wallet has to be configured to trust the RSA certificate once. On an
+existing FCAF deployment run `init` without `--force` to create them.
 
 To use a specific verifier key, replace `data/verifier/verifier-private-jwk.json`
 with an ES256 private JWK and replace

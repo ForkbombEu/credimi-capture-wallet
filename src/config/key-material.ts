@@ -38,12 +38,14 @@ import {
   verifierJwksPath,
   verifierPrivateJwkPath,
 } from "./paths.js";
+import { createSigningContext, toPublicJwk } from "./signing-context.js";
 import {
   VERIFIER_ATTESTATION_ISSUER_KEY_ID,
   VERIFIER_DID_KEY_ID,
   VERIFIER_ENCRYPTION_KEY_ID,
   VERIFIER_KEY_ID,
 } from "./verifier-identity.js";
+import { ensureVerifierRsaMaterial } from "./verifier-rsa-material.js";
 
 export async function initIssuer(options: InitOptions): Promise<AppConfig> {
   const dataDir = options.data_dir ?? DEFAULT_CONFIG.data_dir;
@@ -104,6 +106,7 @@ export async function initIssuer(options: InitOptions): Promise<AppConfig> {
   if (force || !existsSync(attestationIssuerSecretPath)) {
     await writeGeneratedPrivateJwk(attestationIssuerSecretPath, VERIFIER_ATTESTATION_ISSUER_KEY_ID);
   }
+  if (loadedConfig.fcaf_scenarios_enabled) await ensureVerifierRsaMaterial(dataDir, force);
   validateIssuerMaterial(loadedConfig);
 
   return loadedConfig;
@@ -587,47 +590,6 @@ async function writeCertificate({
   );
   certificate.keyId = keyId;
   writeFileSync(path, certificate.toString("pem"), { mode: 0o600 });
-}
-
-function toPublicJwk(privateJwk: JsonRecord): JsonRecord {
-  const { d: _d, ...publicJwk } = privateJwk;
-  return publicJwk;
-}
-
-export function createJwkSigningContext(privateJwk: JsonRecord, keyId: string): object {
-  return createSigningContext(privateJwk, keyId);
-}
-
-function createSigningContext(privateJwk: JsonRecord, keyId: string): object {
-  const publicJwk = toPublicJwk(privateJwk);
-  const kms = {
-    // A plain Uint8Array, as the KMS contract states, not Node's Buffer subclass: @peculiar/x509
-    // strips a random serial number's leading zero bytes with slice(), which on a Buffer is a view,
-    // so about one certificate in 512 kept a non-minimal DER INTEGER that Node refuses to parse.
-    randomBytes: ({ length }: { length: number }) => new Uint8Array(randomBytes(length)),
-    getPublicKey: async ({ keyId: requestedKeyId }: { keyId: string }) => {
-      if (requestedKeyId !== keyId) throw new Error(`Unknown key id '${requestedKeyId}'`);
-      return publicJwk;
-    },
-    sign: async ({ keyId: requestedKeyId, data }: { keyId: string; data: Uint8Array }) => {
-      if (requestedKeyId !== keyId) throw new Error(`Unknown key id '${requestedKeyId}'`);
-      const { createPrivateKey, sign } = await import("node:crypto");
-      return {
-        signature: sign("sha256", data, {
-          key: createPrivateKey({ key: privateJwk as never, format: "jwk" }),
-          dsaEncoding: "ieee-p1363",
-        }),
-      };
-    },
-  };
-  const sdJwtVcConfig = new SdJwtVcModuleConfig();
-  const resolve = (token: unknown) => {
-    if (token === Kms.KeyManagementApi) return kms;
-    if (token === SdJwtVcModuleConfig) return sdJwtVcConfig;
-    throw new Error("Unsupported Credo dependency requested while creating issuer certificate");
-  };
-
-  return { resolve, dependencyManager: { resolve } };
 }
 
 function writePublicJwksFromPrivate(

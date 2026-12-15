@@ -40,6 +40,7 @@ import type {
   JsonRecord,
   RequestSigningMaterial,
   VpDcApiRequest,
+  VpMultisignedPlacement,
   VpRequestBehavior,
   VpRequestDelivery,
   VpRequestMutation,
@@ -339,13 +340,17 @@ export class CredoOpenId4VpVerifier {
       ? verifierAttestationClientId(this.config)
       : undefined;
     if (attestedClientId) authorizationRequest.client_id = attestedClientId;
+    // An RSA-signed request is the verifier's own request, not a variant of it: the Client
+    // Identifier names the RSA certificate and the response is verified against it.
+    const rsaMaterial = requestSigningMaterial?.alg ? requestSigningMaterial : undefined;
+    if (rsaMaterial?.x5c?.[0]) {
+      authorizationRequest.client_id = x509HashClientId(rsaMaterial.x5c[0]);
+    }
     const authorizationRequestJwt = signer
-      ? await signPresentationAuthorizationRequest(
-          this.config,
-          authorizationRequest,
-          signer,
-          verifierAttestationJwt ? { verifierAttestationJwt } : {},
-        )
+      ? await signPresentationAuthorizationRequest(this.config, authorizationRequest, signer, {
+          ...(verifierAttestationJwt ? { verifierAttestationJwt } : {}),
+          ...(rsaMaterial ? { material: rsaMaterial } : {}),
+        })
       : undefined;
     const fixtureClientId = fixtureChainClientId(requestSigningMaterial, clientIdScheme);
     const deliveredClientId = attestedClientId ?? fixtureClientId;
@@ -378,7 +383,10 @@ export class CredoOpenId4VpVerifier {
     );
     const multiSignedRequest =
       requestDelivery === "multisigned"
-        ? await this.multiSignedRequest(signed.deliveredAuthorizationRequest)
+        ? await this.multiSignedRequest(
+            signed.deliveredAuthorizationRequest,
+            requestBehavior?.multisigned_placement,
+          )
         : undefined;
     const envelope = requestEnvelope(
       this.config,
@@ -648,29 +656,47 @@ export class CredoOpenId4VpVerifier {
 
   /**
    * Appendix A.3.2.2: one payload signed under both Client Identifiers this service holds keys
-   * for. `client_id` and `verifier_info` travel only in each signature's protected header, so they
-   * are removed from the shared payload. Credo's JWS service signs each entry with the key already
-   * imported for that identifier.
+   * for. `client_id` travels only in each signature's protected header, so it is removed from the
+   * shared payload, and `verifier_info` is not delivered. Credo's JWS service signs each entry with
+   * the key already imported for that identifier. `placement` misplaces `client_id`,
+   * `verifier_info` or `nonce` on purpose, for the cases that check a Wallet rejects that.
    */
-  private async multiSignedRequest(request: JsonRecord): Promise<JsonRecord> {
+  private async multiSignedRequest(
+    request: JsonRecord,
+    placement: VpMultisignedPlacement = {},
+  ): Promise<JsonRecord> {
     await this.importDidSigningKey(true);
-    const { client_id: _clientId, verifier_info: _verifierInfo, ...claims } = request;
-    const payload = TypedArrayEncoder.fromUtf8String(JSON.stringify(claims));
+    const { client_id: _clientId, verifier_info: verifierInfo, nonce, ...claims } = request;
     const clientIds = verifierClientIdentifiers(this.config);
+    const payload = TypedArrayEncoder.fromUtf8String(
+      JSON.stringify({
+        ...claims,
+        ...(placement.nonce === "protected_header" ? {} : { nonce }),
+        ...(placement.client_id === "payload" ? { client_id: clientIds.x509_hash } : {}),
+        ...(placement.verifier_info === "payload" ? { verifier_info: verifierInfo } : {}),
+      }),
+    );
+    const sharedHeader = {
+      ...(placement.nonce === "protected_header" ? { nonce } : {}),
+    };
     const did = verifierDid(this.config);
+    const withClientId = (clientId: unknown) =>
+      placement.client_id === "payload" ? {} : { client_id: clientId };
     const signers = [
       {
         keyId: VERIFIER_KEY_ID,
         header: {
           x5c: [verifierCertificateBase64Der(this.config)],
-          client_id: clientIds.x509_hash,
+          ...withClientId(clientIds.x509_hash),
+          ...sharedHeader,
         },
       },
       {
         keyId: VERIFIER_DID_KEY_ID,
         header: {
           kid: `${did}#${VERIFIER_DID_KEY_ID}`,
-          client_id: clientIds.decentralized_identifier,
+          ...withClientId(clientIds.decentralized_identifier),
+          ...sharedHeader,
         },
       },
     ];

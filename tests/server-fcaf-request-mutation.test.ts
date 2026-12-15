@@ -15,13 +15,14 @@ import {
 } from "jose";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createJwkSigningContext, initIssuer } from "../src/config/key-material.js";
+import { initIssuer } from "../src/config/key-material.js";
 import {
   verifierCaCertificatePath,
   verifierCertificatePath,
   verifierJwksPath,
   verifierPrivateJwkPath,
 } from "../src/config/paths.js";
+import { createSigningContext } from "../src/config/signing-context.js";
 import { createApp } from "../src/server/app.js";
 import type { JsonRecord } from "../src/types.js";
 import { getJson, postJson } from "./support/http.js";
@@ -727,9 +728,7 @@ describe("FCAF request mutation", () => {
       const { d: _private, ...publicJwk } = privateJwk;
       const authorityKey = Kms.PublicJwk.fromUnknown(publicJwk);
       authorityKey.keyId = commonName;
-      const webCrypto = new CredoWebCrypto(
-        createJwkSigningContext(privateJwk, commonName) as never,
-      );
+      const webCrypto = new CredoWebCrypto(createSigningContext(privateJwk, commonName) as never);
       const certificate = await X509Certificate.create(
         {
           authorityKey,
