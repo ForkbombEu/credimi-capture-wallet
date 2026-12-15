@@ -86,27 +86,30 @@ per operation before designing the option schema.
 `MainInteraction__046` (large credential, URL-length limit) probably falls out of the same
 oversized-claim fixture; confirm against the case before counting it.
 
-## Tier 2: medium, one capability each
+## Tier 2: medium, implemented
 
-| Item | Tests | Why it is medium | Anchor |
-|---|---:|---|---|
-| **K1** Type Metadata hosting | 79 | Biggest payoff. Needs 1B for `vct` and `vct#integrity`, plus one session-scoped route that serves caller-supplied documents with a chosen status, `Content-Type` and `Cache-Control` and records every GET as a session event. Capture is a dumb host: the test body supplies the documents. Cap body size and keep it session-scoped. Rendering cases (22, "screen") need only the served documents. | new route next to `src/server/routes/issuer-metadata.ts`; Attestbook already parses `sd_jwt_vc_type_metadata` (`src/attestbook/compiler.ts:203`) |
-| **K3a** certificate defects: `self_signed_x5c`, `corrupt_intermediate_signature`, `leaf_not_signed_by_ca` | 3 (`IssuerIntegrity_013`, `_004`, `_005`) | The signing envelope takes a single issuer certificate (`signing.ts:87`). Needs an alternative `x5c` per session. Certificate generation through Credo already exists for request fixtures and is reusable: `generateRequestCertificateMaterial` in `src/openid4vp/request-certificates.ts`. | `sdJwtSigningEnvelope` |
-| **K15** per-configuration `proof_types_supported` | up to 3, plus `ProtocolFlow_010d` | `proofTypesSupported(proofPolicy)` (`src/openid4vci/metadata.ts:120`) has three policies. An attestation-only and a `di_vp`-only policy is one new `CredentialProofPolicy` value each plus an issuer configuration folder following `src/configurations/eu-pid-*`. `di_vp` needs no verification because the case expects the Wallet to abort. `010f` may already be satisfiable by `eu-pid-jwt-proof-only`; ask Credimi why it is skipped. [INFERENCE] | `src/types.ts:4`, `src/configurations/registry.ts` |
-| **030b / 030c** request-encryption advertised as none, supported, required | 2 implemented-but-blocked | Metadata hardcodes `encryption_required: false` (`metadata.ts:32`). Make it a per-issuer-configuration field. If `required: true` is advertised, Capture must also refuse an unencrypted Credential Request, otherwise it advertises something it does not enforce. | `src/openid4vci/metadata.ts:27` |
-| **K11** `request_signing_alg` | 1 (optional) | Signer is fixed to ES256 (`src/openid4vp/authorization-request.ts:173`, `credo-verifier.ts:671`). PS384 needs an RSA key and certificate. Key and certificate generation exists in `request-certificates.ts`. Reject unsupported values with 400. | |
-| **K6** three-certificate issuer chain | 3 | New key material per issuer configuration and exposing each certificate's AKI. The Wallet must also trust the new root, which is outside Capture. | `src/config/key-material.ts` |
-| **K10** multisigned request header and payload placement | 3 | Signatures are built by hand with Credo's `JwsService` (`credo-verifier.ts:660`), so per-signature protected headers and moving `client_id`, `verifier_info`, `nonce` between payload and header is a contained change. Today the code refuses these edits on purpose; relax that only behind explicit options. | `credo-verifier.ts:374`, `:660` |
+| Item | Tests | How to use it |
+|---|---:|---|
+| **K1** Type Metadata hosting | 79 | `type_metadata` (above). |
+| **K3a** certificate defects and **K6** three-level chain | 3 + 3 | `signing_chain`: `valid`, `three_level`, `leaf_not_signed_by_ca`, `intermediate_not_signed_by_anchor`, `self_signed`. The credential is re-issued with `@sd-jwt/core` under a chain generated through Credo's X.509 module; each certificate's subject and authority key identifiers are in `signing_chain.certificates`, for DCQL `aki` queries. The trust anchor is the issuer's own certificate, which has no `keyCertSign`: run `valid` first, because a strict X.509 library rejects every variant otherwise. |
+| **K15** proof types per configuration | `ProtocolFlow_010d`, `010e`, `010g` | New issuers `eu-pid-attestation-only` and `eu-pid-di-vp-only`. `010f` (a Wallet that supports `attestation` against metadata that lacks it) is already served by `eu-pid-jwt-proof-only`; Credimi can point it there. |
+| **030b / 030c** request encryption | 2 | New issuers `eu-pid-no-request-encryption` and `eu-pid-request-encryption-required`; the latter refuses an unencrypted Credential Request with `invalid_encryption_parameters`. |
+| **K10** multisigned placement | 3 | `request_behavior.multisigned_placement`: `client_id: "payload"`, `verifier_info: "payload"`, `nonce: "protected_header"`. |
+| **K11** PS384 | 1 | `request_behavior.signing_algorithm: "PS384"`. Needs the RSA verifier material, which `init` creates only with `FCAF_SCENARIOS_ENABLED`, and a Wallet configured to trust the RSA certificate. |
+
+Not verified against a real Wallet: whether it accepts `valid`, whether it accepts a credential whose
+`vct` or `cnf` was edited, or trusts the RSA certificate.
 
 ## Probably deployment or configuration, not code (about 6 tests)
 
 Check these before writing anything.
 
-- **K9** `x509_san_dns` (3: `Metadata__125`, `127`, `128`). `writeCertificate` already emits a `dns` SAN
-  (`key-material.ts:580`), but `ensureVerifierMaterial` only writes the certificate when the file is
-  missing (`key-material.ts:503`). The deployed certificate is probably older than that SAN. Regenerate
-  the verifier certificate on the deployment. `128` also needs a `redirect_uri` on a different FQDN:
-  verify that `presentation-session-input.ts` allows it. [INFERENCE]
+- **K9** `x509_san_dns` (3: `Metadata__125`, `127`, `128`). Corrected: this is not only deployment.
+  `writeCertificate` emits a `dns` SAN (`key-material.ts`), so a freshly initialised verifier
+  certificate supports `x509_san_dns`, but `FCAF_FIXTURES.md` records that the EUDI service-provider
+  registry does not issue a certificate with a `dNSName` SAN, so a registry-trusted request cannot use
+  the prefix. Whether the cases can be evidenced depends on how the Wallet under test is made to trust
+  the verifier certificate. `128` also needs a `redirect_uri` on a different FQDN.
 - **K8** `openid_federation` (2: `Metadata__114`, `115`). Commit `b4d015f` (2026-12-14) added federated
   verifier identities, behind `config.federation.enabled`. The "400 unsupported_client_id_scheme"
   probe in the source document is dated before that. Re-probe a deployment with federation enabled.
@@ -117,28 +120,29 @@ Check these before writing anything.
 
 | Item | Tests | Reason |
 |---|---:|---|
-| K2 JWT VC Issuer Metadata with tester-chosen `iss` | 12 | Credo signs under the `x5c` method. Issuing a credential with `iss` on a path and no `x5c` is a different signing path, plus SSRF fixtures. Capture already serves a basic `/.well-known/jwt-vc-issuer` (`metadata.ts:113`) for its own `iss`. |
-| K4 credentials without holder binding | 4 | Blocked upstream by credo-ts#2936. Tracked in `REMAINING_WORK.md`. |
+| K2 JWT VC Issuer Metadata with tester-chosen `iss` | 12 | No longer hard: `claim_edits` can set `iss` and the `@sd-jwt/core` signer can drop `x5c`. What is missing is a session-scoped `/.well-known/jwt-vc-issuer/...` host like `type_metadata`, a `kid`-based header, and the SSRF fixtures (`iss` on an internal address). Capture already serves its own `/.well-known/jwt-vc-issuer` (`metadata.ts:113`). Next candidate. |
+| K4 credentials without holder binding | 4 | Service side done for SD-JWT VC (`claim_edits: {"omit": ["cnf"]}`, and an unbound presentation is verified when the DCQL says `require_cryptographic_holder_binding: false`). Open: whether the Wallet accepts a credential without `cnf` from a configuration that advertises `jwk` binding. |
 | K7 mock ETSI Trusted Lists | 7 | Needs XAdES-signed TS 119 612 documents. Credo-TS has no such capability, so `AGENTS.md` requires user approval before any other library. |
 | K12 COSE/CWT status token | 3 | New token format. |
 | K13 SD-JWT JSON serialization | 1 | New issuance and verification format. |
 | K14 `ldp_vc` | 1 | New credential format. |
 | K5 `MainInteraction__024` (unparseable value) | 1 | Case semantics unclear; needs a decision on what "cannot parse" means for the reference Wallet. |
 
-## Suggested order
+## Suggested order from here
 
-1. Spike 1B against Credo (one script, one operation each), then implement 1B and 1A behind one
-   validated option set. About 25 tests.
-2. K1 on top of 1B. 79 tests.
-3. Deployment checks for K9, K8, `RpIntegrity__025`. About 6 tests, near zero code.
-4. K3a certificate variants, K15 and 030b/c, K11, K10, K6, in that order.
+1. Try the delivered options against the real Wallet, in this order: `claim_edits` with `omit cnf`
+   (K4), `signing_chain: valid`, `type_metadata`. Each could be refused for a reason the service
+   cannot see, and the answer decides whether the dependent cases are worth wiring.
+2. K2, on the K1 pattern.
+3. Deployment checks for K8 and `RpIntegrity__025`.
 
 ## Rules that apply to every item
 
 - **Credo-TS rule** (`AGENTS.md`): use Credo first. If the spike shows Credo refuses a defect that
   the test needs, stop and ask for approval before reaching for another library or hand-built
-  signing. String-level edits after signing (1A) do not touch cryptography and stay inside the
-  existing interceptor.
+  signing. `@sd-jwt/core` was approved for edits Credo-TS refuses (`claim_edits`, `type_metadata`,
+  `signing_chain`) and is used for those only. String-level edits after signing (1A) do not touch
+  cryptography and stay inside the existing interceptor.
 - Validate every new option and answer 400 for unknown values. Capture currently ignores unknown
   session fields silently, so a test could pass against an untouched credential.
 - Record the applied mutation and every Wallet request to a Capture-hosted URL in the session.
