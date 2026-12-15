@@ -18,8 +18,9 @@ there to serve. Test identifiers are the file names on the `submitted` branch of
 | `urn:credimi:degree:1.sd-jwt.jwt-proof` | `dc+sd-jwt` | `vct` `urn:credimi:degree:1` | Device-bound; plain JWT proof accepted | ES256, issuer certificate in `x5c` |
 
 The `key-attestation-required` configurations belong to issuer `eu-pid-device-bound`, the
-`jwt-proof` ones to `eu-pid-jwt-proof-only`. No configuration issues a credential without
-cryptographic holder binding; see the limitation at the end.
+`jwt-proof` ones to `eu-pid-jwt-proof-only`. No configuration advertises a credential without
+cryptographic holder binding. A test can strip `cnf` from an SD-JWT VC with
+`claim_edits: {"omit": ["cnf"]}`; see the limitation at the end.
 
 ## PID claim-set fixtures
 
@@ -179,7 +180,7 @@ one is a wallet-profile question that the FCAF harness answers by running the te
 
 | Requirement | Blocked by |
 | --- | --- |
-| A credential without cryptographic holder binding — `WS_RP_IA_MainInteraction__006`, `__008`, `__010`, `WS_RP_MS_CredentialFormats__046` | [credo-ts#2936](https://github.com/openwallet-foundation/credo-ts/pull/2936) |
+| A credential without cryptographic holder binding, issued by a configuration that does not advertise binding — `WS_RP_IA_MainInteraction__006`, `__008`, `__010`, `WS_RP_MS_CredentialFormats__046` | [credo-ts#2936](https://github.com/openwallet-foundation/credo-ts/pull/2936). `claim_edits: {"omit": ["cnf"]}` strips `cnf` from an SD-JWT VC of a configuration that still advertises `jwk` binding; whether the reference Wallet accepts it is untested |
 | A presentation in SD-JWT VC JSON serialization — `WS_RP_MS_CredentialFormats__048` | Compact serialization only, on both the issuing and the verifying side |
 | A numeric data-type mismatch — the `kg` axis of `WS_RP_IA_MainInteraction__033` | No issued credential carries a numeric claim |
 | A wallet-accepted verifier attestation — `WS_RP_SM_RpIntegrity__010` | The attestation issuer is a fixture key published at `/openid4vp/verifier-attestation-issuer/jwks.json`; a wallet accepts it only once an operator configures that key as a trusted attestation issuer |

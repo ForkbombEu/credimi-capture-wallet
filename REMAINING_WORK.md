@@ -32,7 +32,7 @@ test/build validation.
 
 | Item | Blocker |
 | --- | --- |
-| 4.2 credentials without holder binding: `WS_RP_IA_MainInteraction__006`, `__008`, `__010`, `WS_RP_MS_CredentialFormats__046` | [credo-ts#2936](https://github.com/openwallet-foundation/credo-ts/pull/2936): Credo currently refuses `require_cryptographic_holder_binding: false` during issuance. |
+| 4.2 credentials without holder binding: `WS_RP_IA_MainInteraction__006`, `__008`, `__010`, `WS_RP_MS_CredentialFormats__046` | Service side done for SD-JWT VC: `claim_edits: {"omit": ["cnf"]}` issues one and the verifier accepts an unbound presentation for `require_cryptographic_holder_binding: false`. Open: whether the reference Wallet accepts a credential without `cnf` from a configuration that advertises `jwk` binding. [credo-ts#2936](https://github.com/openwallet-foundation/credo-ts/pull/2936) would allow a configuration that does not. |
 | 4.4 SD-JWT VC JSON serialization: `WS_RP_MS_CredentialFormats__048` | The issuer and verifier currently support compact serialization only. |
 
 

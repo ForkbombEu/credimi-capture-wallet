@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import {
@@ -10,6 +11,7 @@ import {
   JwsService,
   Kms,
   LogLevel,
+  SdJwtVcApi,
   TypedArrayEncoder,
   X509Certificate,
   X509Module,
@@ -190,6 +192,9 @@ export class CredoOpenId4VpVerifier {
     private readonly agent: Agent,
   ) {}
 
+  /** Whether the response being verified answers a request that allows an unbound presentation. */
+  private readonly unboundPresentations = new AsyncLocalStorage<boolean>();
+
   static async create(config: AppConfig): Promise<CredoOpenId4VpVerifier> {
     const kms = new NodeKmsBackend();
     const app = express();
@@ -238,6 +243,7 @@ export class CredoOpenId4VpVerifier {
     });
 
     const verifier = new CredoOpenId4VpVerifier(config, agent);
+    verifier.installUnboundPresentationVerification();
     await verifier.importRequestSigningKey();
     await verifier.importDidSigningKey();
     if (config.federation.enabled) {
@@ -443,22 +449,32 @@ export class CredoOpenId4VpVerifier {
   ): Promise<CredoVpVerification> {
     const origin = session.dc_api?.expected_origin;
     try {
-      const verified = await this.verifierApi().verifyAuthorizationResponse({
-        verificationSessionId,
-        authorizationResponse: body,
-        ...(origin === undefined ? {} : { origin }),
-      });
+      const verified = await this.unboundPresentations.run(allowsUnboundPresentation(session), () =>
+        this.verifierApi().verifyAuthorizationResponse({
+          verificationSessionId,
+          authorizationResponse: body,
+          ...(origin === undefined ? {} : { origin }),
+        }),
+      );
       const walletAuthorizationResponse = await this.walletAuthorizationResponse(
         session,
         body,
         verified.verificationSession.requestPayload,
         verified.verificationSession.responseEncryptionKey,
       );
+      const decodedPresentations = verified.dcql
+        ? decodedPresentationsFromDcql(verified.dcql.presentations)
+        : undefined;
+      // The nonce and audience of an SD-JWT VC presentation live in its Key Binding JWT, so an
+      // accepted presentation without one proves neither.
+      const holderBound = Object.values(decodedPresentations ?? {})
+        .flat()
+        .every((presentation) => presentation.format !== "dc+sd-jwt" || presentation.key_binding);
       return {
         valid: true,
         vp_token_format_valid: true,
-        nonce_verified: true,
-        holder_binding_verified: true,
+        nonce_verified: Boolean(holderBound),
+        holder_binding_verified: Boolean(holderBound),
         dcql_query_matched: Boolean(verified.dcql),
         // Credo verifies the request object this service signed, transaction data included, so a
         // successful verification is also a successful Section 8.4 binding check.
@@ -468,9 +484,7 @@ export class CredoOpenId4VpVerifier {
           verified.verificationSession.authorizationResponsePayload as JsonRecord | undefined,
         ),
         authorization_response_raw: walletAuthorizationResponse?.raw,
-        decoded_presentations: verified.dcql
-          ? decodedPresentationsFromDcql(verified.dcql.presentations)
-          : undefined,
+        decoded_presentations: decodedPresentations,
         errors: [],
       };
     } catch (error) {
@@ -700,6 +714,35 @@ export class CredoOpenId4VpVerifier {
     };
   }
 
+  /**
+   * Credo-TS 0.8 verifies every SD-JWT VC presentation against a Key Binding JWT, even when the
+   * DCQL query asks for `require_cryptographic_holder_binding: false`. A presentation with no Key
+   * Binding JWT is therefore verified without one, but only while verifying a response whose own
+   * signed request allows it; a request that requires binding, or says nothing, is unchanged. The
+   * issuer signature, disclosures and every other check stay Credo-TS's.
+   */
+  private installUnboundPresentationVerification(): void {
+    const sdJwtVcApi = this.agent.dependencyManager.resolve(SdJwtVcApi);
+    this.agent.dependencyManager.registerInstance(
+      SdJwtVcApi,
+      new Proxy(sdJwtVcApi, {
+        get: (target, property, receiver) => {
+          if (property === "verify") {
+            return (options: Parameters<SdJwtVcApi["verify"]>[0]) => {
+              const unbound =
+                this.unboundPresentations.getStore() === true &&
+                typeof options.sdJwtVc !== "string" &&
+                !options.sdJwtVc.kbJwt;
+              return target.verify(unbound ? { ...options, keyBinding: undefined } : options);
+            };
+          }
+          const value = Reflect.get(target, property, receiver);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      }),
+    );
+  }
+
   private verifierApi() {
     const verifier = this.agent.openid4vc?.verifier;
     if (!verifier) throw new Error("Credo OpenID4VC verifier API is not available");
@@ -766,18 +809,29 @@ export function trustedIssuerForX509Credential(
 }
 
 /**
- * Section 5.3 conditions for a mandatory `state`: at least one Credential is requested without
- * cryptographic Holder Binding and the request does not travel over the DC API. The verifier's
- * own request is consulted, not the delivered copy, because that is what it verifies against.
+ * Whether the session's own signed DCQL query lets a credential be presented without a Key Binding
+ * JWT. Query-wide: with one credential bound and another not, an unbound presentation of either
+ * is accepted (shortcut: per-credential matching, when a test needs a mixed query).
  */
-function unboundPresentationRequestedWithoutState(session: VpSessionCapture): boolean {
-  const request = session.authorization_request;
-  if (request.state !== undefined || isDcApiResponseMode(session.response_mode)) return false;
-  const credentials = asRecord(request.dcql_query)?.credentials;
+function allowsUnboundPresentation(session: VpSessionCapture): boolean {
+  const credentials = asRecord(session.authorization_request.dcql_query)?.credentials;
   return (
     Array.isArray(credentials) &&
     credentials.some(
       (credential) => asRecord(credential)?.require_cryptographic_holder_binding === false,
     )
+  );
+}
+
+/**
+ * Section 5.3 conditions for a mandatory `state`: at least one Credential is requested without
+ * cryptographic Holder Binding and the request does not travel over the DC API. The verifier's
+ * own request is consulted, not the delivered copy, because that is what it verifies against.
+ */
+function unboundPresentationRequestedWithoutState(session: VpSessionCapture): boolean {
+  return (
+    session.authorization_request.state === undefined &&
+    !isDcApiResponseMode(session.response_mode) &&
+    allowsUnboundPresentation(session)
   );
 }

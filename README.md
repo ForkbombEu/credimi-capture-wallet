@@ -1392,9 +1392,15 @@ only the status structure and retaining Credo's KMS for the issuer signature. Th
 exception is limited to conformance fixtures that Credo's
 `MdocSignOptions.statusInfo` correctly refuses to construct.
 
-**Credentials without cryptographic holder binding.** Not implemented, pending
-[credo-ts#2936](https://github.com/openwallet-foundation/credo-ts/pull/2936). Every credential
-this service issues is device-bound to the holder key from the wallet's proof.
+**Credentials without cryptographic holder binding.** Credo-TS cannot issue one
+([credo-ts#2936](https://github.com/openwallet-foundation/credo-ts/pull/2936)), so a test-only
+`claim_edits: {"omit": ["cnf"]}` strips `cnf` from the SD-JWT VC Credo-TS signed and re-issues it with
+`@sd-jwt/core`. The Wallet still proves possession of a key to get it, and the credential configuration
+still advertises `jwk` binding, so a Wallet that checks `cnf` against its proof key may refuse the
+credential; no such Wallet has been probed. The verifier accepts a presentation without a Key Binding
+JWT only for a session whose own DCQL query sets `require_cryptographic_holder_binding: false` on a
+credential entry, and records it with `holder_binding_verified: false` and `nonce_verified: false`.
+mdoc is unchanged: every mdoc this service issues is device-bound.
 
 **The `x509_san_dns` happy path.** Not exercised. A wallet trusts a verifier certificate through
 the [EUDI service-provider registry](https://registry.serviceproviders.eudiw.dev/guide), which

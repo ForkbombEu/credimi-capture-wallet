@@ -546,6 +546,12 @@ The first list present decides: the first value the Wallet lists in it that is o
 `require_cryptographic_holder_binding` belongs to each credential entry in `dcql_query`, not at
 the request top level. The service carries it unchanged into the signed query; `false` requests a
 presentation without cryptographic holder binding where the Wallet and credential format permit it.
+For a session whose query sets `false` on any credential entry, an SD-JWT VC presentation with no Key
+Binding JWT is verified (issuer signature, disclosures and DCQL match) and accepted; the checks then
+report `holder_binding_verified: false` and `nonce_verified: false`, because the nonce and audience
+are proven only by a Key Binding JWT. With `true` or no value, such a presentation is rejected, and a
+Key Binding JWT that is present is always verified. A credential without `cnf` to present this way
+comes from [`claim_edits`](#credential-claim-edits-and-mutations) with `{"omit": ["cnf"]}`.
 
 `state: null` omits `state` from the Authorization Request and from the request the Verifier
 checks the response against, so a response without `state` is accepted. OpenID4VP Section 5.3
