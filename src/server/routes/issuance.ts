@@ -30,6 +30,7 @@ export function registerIssuanceRoutes(app: Express, ctx: ServerContext): void {
         claimEdits,
         credentialMutation,
         typeMetadata,
+        signingChain,
         importedDefinition,
       } = parsed.value;
       const session = await createIssuanceSession(
@@ -52,6 +53,7 @@ export function registerIssuanceRoutes(app: Express, ctx: ServerContext): void {
       if (issuanceResponseScenario) session.issuance_response_scenario = issuanceResponseScenario;
       if (claimEdits) session.claim_edits = claimEdits;
       if (credentialMutation) session.credential_mutation = credentialMutation;
+      if (signingChain) session.signing_chain = signingChain;
       if (typeMetadata) {
         session.type_metadata = resolveTypeMetadata(
           typeMetadata,

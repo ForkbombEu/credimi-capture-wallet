@@ -38,9 +38,9 @@ describe("FCAF claim edits Credo-TS cannot sign", () => {
     expect(payload?.cnf).toEqual(expect.any(Object));
     expect(payload?.iss).toBe(parts(String(baseline.credential?.credential)).payload?.iss);
     await expectValidlySigned(String(credential?.credential));
-    expect(
-      capture.events.find((event) => event.type === "claim_edits_signed_with_sd_jwt_core"),
-    ).toMatchObject({ detail: { credentials: 1 } });
+    expect(capture.events.find((event) => event.type === "credential_resigned")).toMatchObject({
+      detail: { credentials: 1 },
+    });
   });
 
   it("retypes vct to a number", async () => {

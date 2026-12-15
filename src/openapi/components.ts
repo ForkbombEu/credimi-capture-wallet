@@ -229,14 +229,27 @@ export function components(issuerIds: readonly string[], federationEnabled = fal
           claim_edits: { $ref: "#/components/schemas/ClaimEdits" },
           credential_mutation: { $ref: "#/components/schemas/CredentialMutation" },
           type_metadata: { $ref: "#/components/schemas/TypeMetadata" },
+          signing_chain: { $ref: "#/components/schemas/SigningChainVariant" },
         },
+      },
+      SigningChainVariant: {
+        type: "string",
+        enum: [
+          "valid",
+          "three_level",
+          "leaf_not_signed_by_ca",
+          "intermediate_not_signed_by_anchor",
+          "self_signed",
+        ],
+        description:
+          "Test-only, refused with signing_chain_not_enabled unless the deployment sets FCAF_SCENARIOS_ENABLED, with invalid_signing_chain for an unknown value, and with credential_edit_unsupported_for_credential for an mdoc, an imported Attestbook credential or the degree credential. The SD-JWT VC is signed by the end-entity key of a certificate chain generated for the credential, instead of by the issuer certificate, and the chain is in its x5c header. The trust anchor is the issuer's own certificate, which is not in x5c. valid is an end-entity certificate the anchor key signed (the control). three_level adds a CA between them; x5c holds the end-entity and the CA. leaf_not_signed_by_ca names the anchor and carries its key identifier, but another key signed it. intermediate_not_signed_by_anchor is a valid end-entity under a CA that names the anchor but another key signed. self_signed is one unrelated self-signed certificate. Every certificate, with its subject and issuer names and subject and authority key identifiers (hex and base64url), is recorded in the session's signing_chain.certificates once the credential is issued. The anchor is not a CA certificate (no keyCertSign), so a Wallet whose X.509 library enforces that rejects valid too: issue valid first.",
       },
       ClaimEdits: {
         type: "object",
         minProperties: 1,
         additionalProperties: false,
         description:
-          "Test-only, refused with claim_edits_not_enabled unless the deployment sets FCAF_SCENARIOS_ENABLED, with invalid_claim_edits (and an error_description) when malformed, and with credential_edit_unsupported_for_credential for an mdoc or an imported Attestbook credential. Edits the top-level claims of the SD-JWT VC. Credo-TS signs the edits it can, so the credential stays validly signed by the issuer key. Credo-TS refuses to issue without vct, to change vct, to sign a non-string vct, to overwrite iss or cnf, and to put iss, nbf, exp, cnf, vct, vct#integrity or status in a Disclosure; an edit that needs any of those is instead signed with @sd-jwt/core, which re-issues the credential Credo-TS signed with the same issuer key and header, and logs a claim_edits_signed_with_sd_jwt_core event. That path keeps only top-level Disclosures, so it is refused for the degree credential. An edited claim loses any nested disclosure frame.",
+          "Test-only, refused with claim_edits_not_enabled unless the deployment sets FCAF_SCENARIOS_ENABLED, with invalid_claim_edits (and an error_description) when malformed, and with credential_edit_unsupported_for_credential for an mdoc or an imported Attestbook credential. Edits the top-level claims of the SD-JWT VC. Credo-TS signs the edits it can, so the credential stays validly signed by the issuer key. Credo-TS refuses to issue without vct, to change vct, to sign a non-string vct, to overwrite iss or cnf, and to put iss, nbf, exp, cnf, vct, vct#integrity or status in a Disclosure; an edit that needs any of those is instead signed with @sd-jwt/core, which re-issues the credential Credo-TS signed with the same issuer key and header, and logs a credential_resigned event. That path keeps only top-level Disclosures, so it is refused for the degree credential. An edited claim loses any nested disclosure frame.",
         properties: {
           set: {
             type: "array",
@@ -478,6 +491,17 @@ export function components(issuerIds: readonly string[], federationEnabled = fal
           offer_mutation: { $ref: "#/components/schemas/CredentialOfferMutation" },
           claim_edits: { $ref: "#/components/schemas/ClaimEdits" },
           credential_mutation: { $ref: "#/components/schemas/CredentialMutation" },
+          signing_chain: {
+            type: "object",
+            properties: {
+              variant: { $ref: "#/components/schemas/SigningChainVariant" },
+              certificates: {
+                type: "array",
+                items: { type: "object", additionalProperties: true },
+                description: "Present once the credential is issued.",
+              },
+            },
+          },
           type_metadata: {
             type: "object",
             description:

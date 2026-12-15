@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { CredoWebCrypto, Kms, X509Certificate, X509KeyUsage } from "@credo-ts/core";
-import { exportJWK, generateKeyPair } from "jose";
-import { createJwkSigningContext } from "../config/key-material.js";
+import { X509Certificate } from "@credo-ts/core";
+import {
+  createCertificate,
+  encodeDer,
+  generateSigningKey,
+} from "../config/fixture-certificates.js";
 import {
   verifierCaCertificatePath,
   verifierCertificatePath,
@@ -14,11 +17,6 @@ import type {
   RequestCertificateFixture,
   RequestSigningMaterial,
 } from "../types.js";
-
-const FIXTURE_VALIDITY = {
-  notBefore: new Date("2024-01-01T00:00:00Z"),
-  notAfter: new Date("2034-01-01T00:00:00Z"),
-};
 
 /**
  * Builds the signing key and `x5c` chain for a request-integrity scenario.
@@ -100,64 +98,4 @@ export function x509HashClientId(leafDerBase64: string): string {
     .update(Buffer.from(leafDerBase64, "base64"))
     .digest("base64url");
   return `x509_hash:${hash}`;
-}
-
-interface SigningKey {
-  keyId: string;
-  privateJwk: JsonRecord;
-  publicJwk: Kms.PublicJwk;
-}
-
-async function generateSigningKey(): Promise<SigningKey> {
-  const { privateKey, publicKey } = await generateKeyPair("ES256", { extractable: true });
-  const privateJwk = (await exportJWK(privateKey)) as unknown as JsonRecord;
-  const keyId = `fcaf-fixture-${Buffer.from(crypto.getRandomValues(new Uint8Array(8))).toString("hex")}`;
-  privateJwk.alg = "ES256";
-  privateJwk.use = "sig";
-  privateJwk.kid = keyId;
-  const publicJwk = Kms.PublicJwk.fromUnknown(
-    (await exportJWK(publicKey)) as unknown as JsonRecord,
-  );
-  publicJwk.keyId = keyId;
-  return { keyId, privateJwk, publicJwk };
-}
-
-async function createCertificate(options: {
-  subject: SigningKey;
-  authority: SigningKey;
-  commonName: string;
-  ca: boolean;
-  issuerCommonName?: string;
-}): Promise<X509Certificate> {
-  const selfSigned = options.subject.keyId === options.authority.keyId;
-  const name = (commonName: string) => ({
-    countryName: "IT",
-    commonName,
-    organizationalUnit: "FCAF",
-  });
-  return X509Certificate.create(
-    {
-      authorityKey: options.authority.publicJwk,
-      ...(selfSigned
-        ? {}
-        : { subjectPublicKey: options.subject.publicJwk, subject: name(options.commonName) }),
-      issuer: name(options.issuerCommonName ?? options.commonName),
-      validity: FIXTURE_VALIDITY,
-      extensions: {
-        subjectKeyIdentifier: { include: true },
-        authorityKeyIdentifier: { include: true },
-        keyUsage: {
-          usages: options.ca ? [X509KeyUsage.KeyCertSign] : [X509KeyUsage.DigitalSignature],
-        },
-        basicConstraints: { ca: options.ca },
-      },
-    },
-    new CredoWebCrypto(
-      createJwkSigningContext(options.authority.privateJwk, options.authority.keyId) as never,
-    ),
-  );
-}
-
-function encodeDer(certificate: X509Certificate): string {
-  return Buffer.from(certificate.rawCertificate).toString("base64");
 }

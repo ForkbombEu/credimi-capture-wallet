@@ -66,6 +66,7 @@ Identifier. The internal chained OAuth server is not independently federated.
 | `claim_edits` | Edits to the top-level claims of an SD-JWT VC before it is signed; test-only | — |
 | `credential_mutation` | A named defect applied to the SD-JWT VC after it is signed; test-only | — |
 | `type_metadata` | Serves SD-JWT VC Type Metadata at the credential's `vct`; test-only | — |
+| `signing_chain` | Signs the SD-JWT VC under a generated certificate chain: `valid`, `three_level`, `leaf_not_signed_by_ca`, `intermediate_not_signed_by_anchor`, `self_signed`; test-only | — |
 
 It returns `201` with `session_id`, issuer and authorization-server identifiers, the selected flow and configuration, `fixture_id` (PID credentials), `document_number` when supplied, `credential_definition` and `generated_claims` for an imported Attestbook credential, `offer_url`, `deeplink`, and `status: "created"`. A configuration belonging to another issuer is rejected. Select `eu-pid-jwt-key-attestation` to offer only the SD-JWT VC or mdoc PID with `proof_types_supported` restricted to `jwt` and `key_attestations_required: {}`, as needed for the FCAF JWT-with-key-attestation cases.
 
@@ -388,7 +389,7 @@ Credo-TS 0.8 refuses a missing or non-string `vct`, a `vct` other than the one i
 configuration advertises, `iss` and `cnf` edits, and `iss`, `nbf`, `exp`, `cnf`, `vct`, `vct#integrity`
 and `status` in a Disclosure. An edit that needs any of those is signed with `@sd-jwt/core` instead
 (approved for this purpose only): the credential Credo-TS signed is re-issued with the same issuer
-key, header and holder binding, and a `claim_edits_signed_with_sd_jwt_core` event records it. That path
+key, header and holder binding, and a `credential_resigned` event records it. That path
 keeps only top-level Disclosures and is refused for the degree credential. Everything else, including
 `sub` and `iat` as Disclosures, is signed by Credo-TS.
 
@@ -409,6 +410,34 @@ Each application adds a `credential_mutation_applied` event with `defect`, `requ
 `credentials_mutated`, and the `original` and `delivered` responses (redacted per `evidence_mode`).
 `credentials_mutated` is `0` when the defect had nothing to act on, for example `drop_disclosure` on a
 credential without Disclosures, or when the response was not a success: assert that it is at least `1`.
+
+#### Issuer signing chains
+
+`signing_chain` signs the SD-JWT VC under a certificate chain generated for the credential, so a test
+can check how a Wallet treats an issuer chain that is deep, or defective in exactly one way. It
+follows the rules of [`claim_edits`](#credential-claim-edits-and-mutations) (test-only, SD-JWT VC,
+refused for the degree credential, `invalid_signing_chain` for an unknown value). The credential Credo-TS
+issued is re-issued with `x5c` replaced by the chain, signed by the end-entity key, and no `kid`; its
+claims and holder binding are unchanged. The trust anchor is the issuer's own certificate, which a Wallet
+is configured to trust and which is never in `x5c`.
+
+| `signing_chain` | `x5c` | Defect |
+| --- | --- | --- |
+| `valid` | end-entity | none: the control |
+| `three_level` | end-entity, CA | none: end-entity, a CA signed by the anchor key, then the anchor |
+| `leaf_not_signed_by_ca` | end-entity | names the anchor, with its distinguished name and key identifier, but another key signed it |
+| `intermediate_not_signed_by_anchor` | end-entity, CA | the end-entity is validly signed by a CA that names the anchor but another key signed |
+| `self_signed` | one self-signed certificate | not the issuer's, and no Wallet trusts it; the signature matches |
+
+`GET /sessions/{sessionId}` then returns `signing_chain.certificates`: each certificate's `role`
+(`end_entity`, `intermediate`, `trust_anchor`), whether it is `in_x5c`, `subject`, `issuer`,
+`sha256_fingerprint`, and subject and authority key identifiers as hex and base64url. A DCQL
+`trusted_authorities` entry of type `aki` can be built from them: `three_level` puts a distinct
+identifier in the end-entity, the CA and the anchor. A `credential_resigned` event records the use.
+
+The anchor is the issuer certificate this service already has, which is not a CA certificate (it has
+no `keyCertSign`), so a Wallet whose X.509 library enforces that rejects even `valid`. Issue `valid`
+first: if the Wallet rejects it, a rejection of another variant says nothing about its defect.
 
 #### Type Metadata
 

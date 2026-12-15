@@ -20,6 +20,7 @@ import { offerMutationOrNull } from "../fcaf/request-mutation.js";
 import { issuanceResponseScenarioOrNull } from "../fcaf/response-scenario.js";
 import { type TypeMetadataInput, parseTypeMetadata } from "../fcaf/type-metadata.js";
 import { credoOpenId4VciIssuer } from "../openid4vci/credo-issuer.js";
+import { SIGNING_CHAIN_VARIANTS } from "../openid4vci/signing-chain.js";
 import { asStringOrNull, booleanOrNull } from "../shared/json.js";
 import type { CaptureStore } from "../state.js";
 import {
@@ -36,6 +37,7 @@ import type {
   JsonRecord,
   SdJwtDigestAlgorithm,
   SessionCapture,
+  SigningChain,
   StatusReferenceFixture,
   VpRequestMutationEdits,
 } from "../types.js";
@@ -73,6 +75,7 @@ type IssuanceSessionInput = {
   claimEdits?: ClaimEdits;
   credentialMutation?: CredentialMutation;
   typeMetadata?: TypeMetadataInput;
+  signingChain?: SigningChain;
   importedDefinition?: AttestbookCredentialDefinition;
 };
 
@@ -116,6 +119,7 @@ type FcafOptions = {
   claimEdits?: ClaimEdits;
   credentialMutation?: CredentialMutation;
   typeMetadata?: TypeMetadataInput;
+  signingChain?: SigningChain;
 };
 
 export async function parseIssuanceSessionInput(
@@ -450,7 +454,9 @@ function parseCredentialEdits(
   body: JsonRecord,
   credential: SupportedCredential,
   store: CaptureStore,
-): CheckResult<Pick<FcafOptions, "claimEdits" | "credentialMutation" | "typeMetadata">> {
+): CheckResult<
+  Pick<FcafOptions, "claimEdits" | "credentialMutation" | "typeMetadata" | "signingChain">
+> {
   const claimEdits = parseClaimEdits(body.claim_edits);
   if (!claimEdits.ok) {
     return {
@@ -478,10 +484,19 @@ function parseCredentialEdits(
       body: { error: "invalid_type_metadata", error_description: typeMetadata.description },
     };
   }
+  const chainVariant = SIGNING_CHAIN_VARIANTS.find((candidate) => candidate === body.signing_chain);
+  if (body.signing_chain !== undefined && !chainVariant) {
+    return {
+      ok: false,
+      status: 400,
+      body: { error: "invalid_signing_chain", supported_signing_chains: SIGNING_CHAIN_VARIANTS },
+    };
+  }
   const requested = [
     ...(claimEdits.value ? ["claim_edits"] : []),
     ...(credentialMutation ? ["credential_mutation"] : []),
     ...(typeMetadata.value ? ["type_metadata"] : []),
+    ...(chainVariant ? ["signing_chain"] : []),
   ];
   if (requested.length > 0 && !config.fcaf_scenarios_enabled) {
     return { ok: false, status: 400, body: { error: `${requested[0]}_not_enabled` } };
@@ -493,12 +508,12 @@ function parseCredentialEdits(
       body: {
         error: "credential_edit_unsupported_for_credential",
         error_description:
-          "claim_edits and credential_mutation apply only to SD-JWT VC configurations of the static catalogue",
+          "claim_edits, credential_mutation, type_metadata and signing_chain apply only to SD-JWT VC configurations of the static catalogue",
         unsupported_parameters: requested,
       },
     };
   }
-  const rewritesCredential = typeMetadata.value || needsSdJwtCore(claimEdits.value);
+  const rewritesCredential = typeMetadata.value || chainVariant || needsSdJwtCore(claimEdits.value);
   if (rewritesCredential && credential.vct === DEGREE_SD_JWT_VCT) {
     return {
       ok: false,
@@ -506,7 +521,7 @@ function parseCredentialEdits(
       body: {
         error: "credential_edit_unsupported_for_credential",
         error_description:
-          "type_metadata and claim_edits that Credo-TS cannot sign are not available for the degree credential, whose nested disclosures the @sd-jwt/core signer would flatten",
+          "type_metadata, signing_chain and claim_edits that Credo-TS cannot sign are not available for the degree credential, whose nested disclosures the @sd-jwt/core signer would flatten",
         unsupported_parameters: requested,
       },
     };
@@ -529,7 +544,12 @@ function parseCredentialEdits(
   }
   return {
     ok: true,
-    value: { claimEdits: claimEdits.value, credentialMutation, typeMetadata: typeMetadata.value },
+    value: {
+      claimEdits: claimEdits.value,
+      credentialMutation,
+      typeMetadata: typeMetadata.value,
+      ...(chainVariant ? { signingChain: { variant: chainVariant } } : {}),
+    },
   };
 }
 

@@ -16,8 +16,8 @@ const hasher = (data: string | ArrayBuffer, alg: string): Uint8Array =>
     .digest();
 
 /**
- * Re-issues a credential Credo-TS signed with the claim edits applied. The holder binding, issuer,
- * header and every claim not named by an edit are carried over.
+ * Re-issues a credential Credo-TS signed, with claim edits applied and the JOSE header replaced by
+ * `header`. The holder binding, issuer and every claim not named by an edit are carried over.
  *
  * Only top-level Disclosures survive: the claims are read back fully expanded, so a credential
  * with nested disclosure frames would lose them.
@@ -26,7 +26,9 @@ const hasher = (data: string | ArrayBuffer, alg: string): Uint8Array =>
  */
 export async function resignSdJwtVc(options: {
   compact: string;
-  edits: ClaimEdits;
+  edits?: ClaimEdits;
+  /** Maps the header Credo-TS signed with to the one to sign with; `alg` must stay ES256. */
+  header?: (header: Record<string, unknown>) => Record<string, unknown>;
   sign: (signingInput: string) => Promise<string>;
 }): Promise<string> {
   const reader = new SDJwtInstance({ hasher });
@@ -34,11 +36,12 @@ export async function resignSdJwtVc(options: {
   const { _sd_alg: digestAlgorithm, ...claims } = (await reader.getClaims(
     options.compact,
   )) as Record<string, unknown>;
-  const header = decoded.jwt?.header ?? {};
+  const signed = decoded.jwt?.header ?? {};
+  const header = options.header?.(signed) ?? signed;
   const topLevel = (decoded.disclosures ?? []).flatMap((disclosure) =>
     disclosure.key !== undefined && disclosure.key in claims ? [disclosure.key] : [],
   );
-  const edited = editClaims(claims, topLevel, options.edits);
+  const edited = editClaims(claims, topLevel, options.edits ?? {});
   const writer = new SDJwtInstance({
     hasher,
     saltGenerator: (length) => randomBytes(length).toString("base64url"),

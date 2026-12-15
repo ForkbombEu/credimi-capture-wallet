@@ -373,6 +373,8 @@ export interface SessionCapture {
   claim_edits?: ClaimEdits;
   /** Present when the issued SD-JWT VC was deliberately broken after signing. */
   credential_mutation?: CredentialMutation;
+  /** Present when the SD-JWT VC is signed under a test certificate chain. */
+  signing_chain?: SigningChain;
   /** Present when the issued SD-JWT VC's `vct` points at Type Metadata this session serves. */
   type_metadata?: TypeMetadataCapture;
   /** Scheme of the delivered offer deeplink. Absent means `openid-credential-offer://`. */
@@ -631,6 +633,39 @@ export interface IssuanceEndpointResponseScenario extends VpResponseScenario {
 export interface IssuanceResponseScenario {
   par?: IssuanceEndpointResponseScenario;
   credential?: IssuanceEndpointResponseScenario;
+}
+
+export type SigningChainVariant =
+  | "valid"
+  | "three_level"
+  | "leaf_not_signed_by_ca"
+  | "intermediate_not_signed_by_anchor"
+  | "self_signed";
+
+/** One certificate of a test issuer chain, as the Wallet sees it or as it is anchored. */
+export interface SigningChainCertificate {
+  role: "end_entity" | "intermediate" | "trust_anchor";
+  /** Whether the certificate is in the credential's `x5c` header; a trust anchor never is. */
+  in_x5c: boolean;
+  subject: string;
+  issuer: string;
+  /** base64url SHA-256 of the DER certificate. */
+  sha256_fingerprint: string;
+  /** Hex, as Credo-TS reports them. Absent when the certificate has no such extension. */
+  subject_key_identifier?: string;
+  authority_key_identifier?: string;
+  /** The same identifiers base64url-encoded, the form a DCQL `aki` trusted authority carries. */
+  subject_key_identifier_base64url?: string;
+  authority_key_identifier_base64url?: string;
+}
+
+/**
+ * Test-only issuer certificate chain the SD-JWT VC is signed under instead of the issuer's own
+ * certificate. `certificates` is filled once the credential is issued.
+ */
+export interface SigningChain {
+  variant: SigningChainVariant;
+  certificates?: SigningChainCertificate[];
 }
 
 /** One Type Metadata document a session serves at `/type-metadata/{session_id}/{name}`. */

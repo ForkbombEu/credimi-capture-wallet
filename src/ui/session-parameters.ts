@@ -141,6 +141,13 @@ export function issuanceParameterGroups(
                 hint: "SD-JWT VC only. Breaks the credential after signing.",
               },
               {
+                name: "signing_chain",
+                label: "Signing chain",
+                kind: "text",
+                placeholder: "valid",
+                hint: "SD-JWT VC only. valid, three_level, leaf_not_signed_by_ca, intermediate_not_signed_by_anchor or self_signed.",
+              },
+              {
                 name: "type_metadata",
                 label: "Type Metadata",
                 kind: "json",

@@ -77,6 +77,7 @@ import {
   wwwAuthenticateChallenge,
 } from "./notification.js";
 import { captureProofHeaders, decodeDpopHeader } from "./proofs.js";
+import { generateSigningChain } from "./signing-chain.js";
 
 const issuers = new WeakMap<CaptureStore, Promise<CredoOpenId4VciIssuer>>();
 
@@ -477,8 +478,10 @@ export class CredoOpenId4VciIssuer {
   }
 
   /**
-   * Signs a session's claim edits with `@sd-jwt/core` when Credo-TS cannot (`needsSdJwtCore`): the
-   * credential Credo-TS signed is re-issued by the same issuer key with the edits applied.
+   * Re-issues the credential Credo-TS signed when the session needs something Credo-TS cannot sign:
+   * claim edits (`needsSdJwtCore`) or a test certificate chain (`signing_chain`). The claims and
+   * holder binding are the ones Credo-TS issued; the signer is the issuer key, or the end-entity key
+   * of the generated chain, imported into Credo-TS's key management for the one signature.
    */
   private installCredentialRewriter(): void {
     const service = this.agent.dependencyManager.resolve(OpenId4VcIssuerService);
@@ -489,32 +492,53 @@ export class CredoOpenId4VciIssuer {
       const captureSession = this.store.getSession(
         captureSessionIdFromCredo(issuanceSession) ?? "",
       );
-      const planned = captureSession && plannedClaimEdits(captureSession);
-      if (!captureSession || !planned || planned.signer !== "sd-jwt-core") return undefined;
-      const keyId = issuerSigningKeyId(
-        issuerAppConfig(this.config, this.requiredIssuer(issuanceSession.issuerId)),
+      if (!captureSession) return undefined;
+      const planned = plannedClaimEdits(captureSession);
+      const edits = planned?.signer === "sd-jwt-core" ? planned.edits : undefined;
+      const chain = captureSession.signing_chain;
+      if (!edits && !chain) return undefined;
+      const issuerConfig = issuerAppConfig(
+        this.config,
+        this.requiredIssuer(issuanceSession.issuerId),
       );
-      const rewritten = await Promise.all(
-        credentials.map((compact) =>
-          resignSdJwtVc({
-            compact,
-            edits: planned.edits,
-            sign: async (signingInput) => {
-              const { signature } = await this.agent.kms.sign({
-                algorithm: "ES256",
-                data: TypedArrayEncoder.fromUtf8String(signingInput),
-                keyId,
-                expectedPublicJwk: null,
-              });
-              return TypedArrayEncoder.toBase64Url(signature);
-            },
-          }),
-        ),
-      );
-      this.store.addEvent(captureSession, "claim_edits_signed_with_sd_jwt_core", {
-        credentials: rewritten.length,
-      });
-      return rewritten;
+      const material = chain && (await generateSigningChain(issuerConfig, chain.variant));
+      const signingKey = material
+        ? await this.agent.kms.importKey({ privateJwk: material.privateJwk as never })
+        : undefined;
+      const keyId = signingKey?.keyId ?? issuerSigningKeyId(issuerConfig);
+      try {
+        const rewritten = await Promise.all(
+          credentials.map((compact) =>
+            resignSdJwtVc({
+              compact,
+              edits,
+              ...(material
+                ? {
+                    header: ({ kid: _kid, ...header }) => ({ ...header, x5c: material.x5c }),
+                  }
+                : {}),
+              sign: async (signingInput) => {
+                const { signature } = await this.agent.kms.sign({
+                  algorithm: "ES256",
+                  data: TypedArrayEncoder.fromUtf8String(signingInput),
+                  keyId,
+                  expectedPublicJwk: null,
+                });
+                return TypedArrayEncoder.toBase64Url(signature);
+              },
+            }),
+          ),
+        );
+        if (chain && material) chain.certificates = material.certificates;
+        this.store.addEvent(captureSession, "credential_resigned", {
+          credentials: rewritten.length,
+          ...(edits ? { claim_edits: "sd-jwt-core" } : {}),
+          ...(chain ? { signing_chain: chain.variant } : {}),
+        });
+        return rewritten;
+      } finally {
+        if (signingKey) await this.agent.kms.deleteKey({ keyId: signingKey.keyId });
+      }
     };
   }
 
