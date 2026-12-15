@@ -163,6 +163,9 @@ export function supportedCredentials(config: AppConfig): SupportedCredential[] {
       displayName: "Credimi Demo PID (MDOC, JWT proof, no key attestation)",
       claimPaths: mdocClaimPaths(PID_MDOC_NAMESPACE, PID_MDOC_CLAIMS),
     },
+    ...(["attestation-only", "di-vp-only"] as const).flatMap((proofPolicy) =>
+      proofTypePidCredentials(config, proofPolicy),
+    ),
     {
       id: degreeSdJwtCredentialConfigurationId(config, "key-attestation-required"),
       scope: "urn:credimi:degree:1.sd-jwt.key-attestation-required",
@@ -202,6 +205,36 @@ export function supportedCredentials(config: AppConfig): SupportedCredential[] {
       claimPaths: sdJwtClaimPaths(NUMERIC_SD_JWT_CLAIMS),
     },
     ...(["key-attestation-required", "jwt-proof"] as const).flatMap(domesticPidCredentials),
+  ];
+}
+
+/** The PID under a proof policy that advertises a single proof type, in both formats. */
+function proofTypePidCredentials(
+  config: AppConfig,
+  proofPolicy: "attestation-only" | "di-vp-only",
+): SupportedCredential[] {
+  const proofDescription =
+    proofPolicy === "attestation-only"
+      ? "attestation proof only, key attestation required"
+      : "di_vp proof only";
+  return [
+    {
+      id: sdJwtCredentialConfigurationId(config, proofPolicy),
+      scope: credentialScope(config, "dc+sd-jwt", proofPolicy),
+      format: "dc+sd-jwt",
+      proofPolicy,
+      displayName: `Credimi Demo PID (SD-JWT VC, ${proofDescription})`,
+      vct: PID_SD_JWT_VCT,
+      claimPaths: sdJwtClaimPaths(PID_SD_JWT_CLAIMS),
+    },
+    {
+      id: mdocCredentialConfigurationId(config, proofPolicy),
+      scope: credentialScope(config, "mso_mdoc", proofPolicy),
+      format: "mso_mdoc",
+      proofPolicy,
+      displayName: `Credimi Demo PID (MDOC, ${proofDescription})`,
+      claimPaths: mdocClaimPaths(PID_MDOC_NAMESPACE, PID_MDOC_CLAIMS),
+    },
   ];
 }
 

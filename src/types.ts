@@ -4,7 +4,9 @@ export type CredentialFormat = "dc+sd-jwt" | "mso_mdoc";
 export type CredentialProofPolicy =
   | "jwt-proof"
   | "jwt-key-attestation-required"
-  | "key-attestation-required";
+  | "key-attestation-required"
+  | "attestation-only"
+  | "di-vp-only";
 
 export type CredentialOfferMode = "credential_offer" | "credential_offer_uri";
 

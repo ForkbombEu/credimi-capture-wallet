@@ -1,10 +1,14 @@
 import type { AppConfig } from "../types.js";
 import { attestbookExperimental } from "./attestbook-experimental/index.js";
+import { euPidAttestationOnly } from "./eu-pid-attestation-only/index.js";
 import { euPidDeviceBoundBatch } from "./eu-pid-device-bound-batch/index.js";
 import { euPidDeviceBound } from "./eu-pid-device-bound/index.js";
+import { euPidDiVpOnly } from "./eu-pid-di-vp-only/index.js";
 import { euPidJwtKeyAttestation } from "./eu-pid-jwt-key-attestation/index.js";
 import { euPidJwtProofOnlyBatch } from "./eu-pid-jwt-proof-only-batch/index.js";
 import { euPidJwtProofOnly } from "./eu-pid-jwt-proof-only/index.js";
+import { euPidNoRequestEncryption } from "./eu-pid-no-request-encryption/index.js";
+import { euPidRequestEncryptionRequired } from "./eu-pid-request-encryption-required/index.js";
 import { resolveIssuerConfiguration } from "./resolve-urls.js";
 import type {
   FcafIssuerCatalogueEntry,
@@ -22,6 +26,10 @@ export const issuerConfigurations = [
   euPidJwtProofOnly,
   euPidDeviceBoundBatch,
   euPidJwtProofOnlyBatch,
+  euPidAttestationOnly,
+  euPidDiVpOnly,
+  euPidRequestEncryptionRequired,
+  euPidNoRequestEncryption,
   attestbookExperimental,
 ] as const;
 

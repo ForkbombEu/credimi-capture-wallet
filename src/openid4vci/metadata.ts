@@ -18,7 +18,8 @@ export function credentialIssuerMetadata(
   issuer: IssuerConfiguration,
   credentials: readonly SupportedCredential[] = supportedCredentialsForIssuer(config, issuer),
 ): JsonRecord {
-  const encryptionJwk = loadIssuerEncryptionPublicJwk(config);
+  const encryptionJwk =
+    issuer.credentialRequestEncryption === "none" ? null : loadIssuerEncryptionPublicJwk(config);
 
   return {
     credential_issuer: config.issuer_base_url,
@@ -29,7 +30,7 @@ export function credentialIssuerMetadata(
           credential_request_encryption: {
             jwks: { keys: [encryptionJwk] },
             enc_values_supported: ["A256GCM"],
-            encryption_required: false,
+            encryption_required: issuer.credentialRequestEncryption === "required",
           },
           credential_response_encryption: {
             alg_values_supported: ["ECDH-ES"],
@@ -124,6 +125,20 @@ function proofTypesSupported(proofPolicy: CredentialProofPolicy): Record<
     proof_signing_alg_values_supported: string[];
   }
 > {
+  if (proofPolicy === "attestation-only") {
+    return {
+      attestation: {
+        proof_signing_alg_values_supported: ["ES256"],
+        key_attestations_required: {},
+      },
+    };
+  }
+
+  if (proofPolicy === "di-vp-only") {
+    // Appendix F.2: a Data Integrity cryptosuite identifies the proof type's algorithm.
+    return { di_vp: { proof_signing_alg_values_supported: ["eddsa-2022"] } };
+  }
+
   if (proofPolicy === "jwt-proof") {
     return {
       jwt: {

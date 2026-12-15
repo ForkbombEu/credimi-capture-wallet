@@ -6,6 +6,10 @@ export type IssuerConfigurationId =
   | "eu-pid-jwt-proof-only"
   | "eu-pid-device-bound-batch"
   | "eu-pid-jwt-proof-only-batch"
+  | "eu-pid-attestation-only"
+  | "eu-pid-di-vp-only"
+  | "eu-pid-request-encryption-required"
+  | "eu-pid-no-request-encryption"
   | "attestbook-experimental";
 
 type IssuerCompliance = "eudi-pid-device-bound" | "deliberately-nonconforming" | "experimental";
@@ -44,6 +48,13 @@ export interface IssuerConfiguration {
    * `batch_credential_issuance.batch_size` (OpenID4VCI 1.0 Section 12.2.4). Absent: no batch.
    */
   readonly batchSize?: number;
+  /**
+   * Whether the issuer advertises Credential Request encryption: `none` advertises neither request
+   * nor response encryption, `required` sets the request's `encryption_required` and refuses an
+   * unencrypted Credential Request. Absent advertises optional encryption, as every issuer did
+   * before this field existed.
+   */
+  readonly credentialRequestEncryption?: "none" | "required";
 }
 
 interface ResolvedIssuerEndpoints {

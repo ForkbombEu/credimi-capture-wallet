@@ -29,8 +29,14 @@ export async function readCredentialRequestBody(
   req: Request,
   issuerConfig: AppConfig,
   agentContext: AgentContext,
+  encryptionRequired = false,
 ): Promise<CredentialRequestBody> {
   const encryptedRequest = req.is("application/jwt") === "application/jwt";
+  if (encryptionRequired && !encryptedRequest) {
+    throw new CredentialEncryptionError(
+      "The issuer metadata sets credential_request_encryption.encryption_required, so the Credential Request must be encrypted",
+    );
+  }
   let body: JsonRecord;
   if (encryptedRequest) {
     if (typeof req.body !== "string" || !req.body) {

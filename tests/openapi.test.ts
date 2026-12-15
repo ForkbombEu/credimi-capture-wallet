@@ -121,6 +121,10 @@ function issuerIds(flags: Flags): string[] {
     "eu-pid-jwt-proof-only",
     "eu-pid-device-bound-batch",
     "eu-pid-jwt-proof-only-batch",
+    "eu-pid-attestation-only",
+    "eu-pid-di-vp-only",
+    "eu-pid-request-encryption-required",
+    "eu-pid-no-request-encryption",
     ...(flags.attestbook ? ["attestbook-experimental"] : []),
   ];
 }

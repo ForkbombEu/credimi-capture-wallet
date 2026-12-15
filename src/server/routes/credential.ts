@@ -31,7 +31,12 @@ export function registerCredentialRoutes(app: Express, ctx: ServerContext): void
     }
     let requestBody: CredentialRequestBody;
     try {
-      requestBody = await readCredentialRequestBody(req, issuerConfig, agentContext);
+      requestBody = await readCredentialRequestBody(
+        req,
+        issuerConfig,
+        agentContext,
+        issuer.credentialRequestEncryption === "required",
+      );
     } catch (error) {
       return res.status(400).json({
         error: "invalid_encryption_parameters",

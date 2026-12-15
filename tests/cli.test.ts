@@ -283,7 +283,14 @@ describe("CLI subprocess behaviour", () => {
         credential_jwks_url:
           "https://issuer.example.test/issuers/eu-pid-jwt-proof-only/credential-jwks.json",
       },
-      ...["eu-pid-device-bound-batch", "eu-pid-jwt-proof-only-batch"].map((id) => ({
+      ...[
+        "eu-pid-device-bound-batch",
+        "eu-pid-jwt-proof-only-batch",
+        "eu-pid-attestation-only",
+        "eu-pid-di-vp-only",
+        "eu-pid-request-encryption-required",
+        "eu-pid-no-request-encryption",
+      ].map((id) => ({
         issuer_configuration_id: id,
         credential_issuer: `https://issuer.example.test/issuers/${id}`,
         credential_issuer_metadata_url: `https://issuer.example.test/.well-known/openid-credential-issuer/issuers/${id}`,
@@ -325,14 +332,18 @@ describe("CLI subprocess behaviour", () => {
     expect(all.status).toBe(0);
     expect(all.stderr).toBe("");
     const entries = asArray(assertCanonicalJsonOutput(all.stdout));
-    expect(entries).toHaveLength(7);
-    const issuerEntries = entries.slice(0, 6);
+    expect(entries).toHaveLength(11);
+    const issuerEntries = entries.slice(0, 10);
     expect(issuerEntries.map((entry) => asRecord(entry).issuer_configuration_id)).toEqual([
       "eu-pid-device-bound",
       "eu-pid-jwt-key-attestation",
       "eu-pid-jwt-proof-only",
       "eu-pid-device-bound-batch",
       "eu-pid-jwt-proof-only-batch",
+      "eu-pid-attestation-only",
+      "eu-pid-di-vp-only",
+      "eu-pid-request-encryption-required",
+      "eu-pid-no-request-encryption",
       "attestbook-experimental",
     ]);
     expect(issuerEntries.map((entry) => asRecord(entry).entity_id)).toEqual([
@@ -341,12 +352,16 @@ describe("CLI subprocess behaviour", () => {
       "https://issuer.example.test/issuers/eu-pid-jwt-proof-only",
       "https://issuer.example.test/issuers/eu-pid-device-bound-batch",
       "https://issuer.example.test/issuers/eu-pid-jwt-proof-only-batch",
+      "https://issuer.example.test/issuers/eu-pid-attestation-only",
+      "https://issuer.example.test/issuers/eu-pid-di-vp-only",
+      "https://issuer.example.test/issuers/eu-pid-request-encryption-required",
+      "https://issuer.example.test/issuers/eu-pid-no-request-encryption",
       "https://issuer.example.test/issuers/attestbook-experimental",
     ]);
     for (const entry of issuerEntries) {
       assertFederationJwks(entry, asRecord(entry).entity_id as string);
     }
-    assertVerifierFederationJwks(entries[6], verifierEntityId);
+    assertVerifierFederationJwks(entries[10], verifierEntityId);
 
     const filtered = runCli(
       ["federation-jwks", "--data-dir", dataDir, "--issuer-configuration-id", issuerId],
@@ -362,21 +377,25 @@ describe("CLI subprocess behaviour", () => {
     expect(all.status).toBe(0);
     expect(all.stderr).toBe("");
     const entries = asArray(assertCanonicalJsonOutput(all.stdout));
-    expect(entries).toHaveLength(6);
-    const issuerEntries = entries.slice(0, 5);
+    expect(entries).toHaveLength(10);
+    const issuerEntries = entries.slice(0, 9);
     expect(issuerEntries.map((entry) => asRecord(entry).entity_id)).toEqual([
       "https://issuer.example.test/issuers/eu-pid-device-bound",
       "https://issuer.example.test/issuers/eu-pid-jwt-key-attestation",
       "https://issuer.example.test/issuers/eu-pid-jwt-proof-only",
       "https://issuer.example.test/issuers/eu-pid-device-bound-batch",
       "https://issuer.example.test/issuers/eu-pid-jwt-proof-only-batch",
+      "https://issuer.example.test/issuers/eu-pid-attestation-only",
+      "https://issuer.example.test/issuers/eu-pid-di-vp-only",
+      "https://issuer.example.test/issuers/eu-pid-request-encryption-required",
+      "https://issuer.example.test/issuers/eu-pid-no-request-encryption",
     ]);
     for (const entry of issuerEntries) {
       const record = asRecord(entry);
       assertFederationRegistration(record, record.entity_id as string);
     }
-    assertFederationRegistration(entries[5], verifierEntityId, ["openid_credential_verifier"]);
-    expect(asRecord(entries[5])).not.toHaveProperty("issuer_configuration_id");
+    assertFederationRegistration(entries[9], verifierEntityId, ["openid_credential_verifier"]);
+    expect(asRecord(entries[9])).not.toHaveProperty("issuer_configuration_id");
 
     const filtered = runCli(
       ["federation-registration", "--data-dir", dataDir, "--issuer-configuration-id", issuerId],

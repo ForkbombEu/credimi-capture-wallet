@@ -170,7 +170,7 @@ endpoint, and to DPoP proof verification
 ([credo-ts#2998](https://github.com/openwallet-foundation/credo-ts/pull/2998)).
 When initialized with issuer encryption material, the metadata also advertises optional
 Credential Request and Credential Response encryption using `ECDH-ES` and `A256GCM`.
-The service runs five Credo-TS issuer records at all times. Each has its own identifier,
+The service runs nine Credo-TS issuer records at all times. Each has its own identifier,
 authorization server, chained auto-approving OAuth server, signing and encryption
 keys, access-token key, and certificate:
 
@@ -181,6 +181,14 @@ keys, access-token key, and certificate:
 | `eu-pid-jwt-proof-only` | `/issuers/eu-pid-jwt-proof-only` | `jwt` without a key-attestation requirement |
 | `eu-pid-device-bound-batch` | `/issuers/eu-pid-device-bound-batch` | as `eu-pid-device-bound`, plus `batch_credential_issuance: {"batch_size": 10}` |
 | `eu-pid-jwt-proof-only-batch` | `/issuers/eu-pid-jwt-proof-only-batch` | as `eu-pid-jwt-proof-only`, plus `batch_credential_issuance: {"batch_size": 10}` |
+| `eu-pid-attestation-only` | `/issuers/eu-pid-attestation-only` | `attestation` only, with `key_attestations_required: {}`; the PID in both formats |
+| `eu-pid-di-vp-only` | `/issuers/eu-pid-di-vp-only` | `di_vp` only, which a Wallet cannot use for a JWK-bound PID, so it must abort; the PID in both formats |
+| `eu-pid-request-encryption-required` | `/issuers/eu-pid-request-encryption-required` | as `eu-pid-device-bound`, with `credential_request_encryption.encryption_required: true`; an unencrypted Credential Request is refused with `invalid_encryption_parameters` |
+| `eu-pid-no-request-encryption` | `/issuers/eu-pid-no-request-encryption` | as `eu-pid-device-bound`, advertising neither `credential_request_encryption` nor `credential_response_encryption` |
+
+The last four issuers were added after the first release. Startup refuses an issuer whose material is
+missing, so on an existing installation run `pnpm capture-services init --data-dir ./data` without
+`--force` before upgrading; the container image already runs it on every start.
 
 The device-bound issuer is the default. The JWT-key-attestation issuer offers only the two PID
 formats and forces the Wallet's JWT-with-key-attestation path used by the FCAF Attestation
@@ -320,8 +328,9 @@ cached copy, still showing the credential valid, until the max-age elapses, unle
 with `If-None-Match`. Revoke before the list is first fetched, or allow for that window.
 
 `issuer_configuration_id` is optional and accepts `eu-pid-device-bound`,
-`eu-pid-jwt-key-attestation`, `eu-pid-jwt-proof-only`, `eu-pid-device-bound-batch`, or
-`eu-pid-jwt-proof-only-batch`. A credential configuration must belong
+`eu-pid-jwt-key-attestation`, `eu-pid-jwt-proof-only`, `eu-pid-device-bound-batch`,
+`eu-pid-jwt-proof-only-batch`, `eu-pid-attestation-only`, `eu-pid-di-vp-only`,
+`eu-pid-request-encryption-required`, or `eu-pid-no-request-encryption`. A credential configuration must belong
 to the selected issuer; the service rejects cross-issuer combinations.
 
 `flow` is optional and defaults to `authorization_code`, whose authorization is
@@ -1195,6 +1204,10 @@ data/issuers/eu-pid-jwt-proof-only/
 
 data/issuers/eu-pid-device-bound-batch/     (same files)
 data/issuers/eu-pid-jwt-proof-only-batch/   (same files)
+data/issuers/eu-pid-attestation-only/       (same files)
+data/issuers/eu-pid-di-vp-only/             (same files)
+data/issuers/eu-pid-request-encryption-required/   (same files)
+data/issuers/eu-pid-no-request-encryption/  (same files)
 
 data/issuers/attestbook-experimental/   (same files; served only with ATTESTBOOK_ENABLED)
 ```

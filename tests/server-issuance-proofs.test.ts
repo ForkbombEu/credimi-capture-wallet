@@ -680,6 +680,10 @@ describe("capture issuer server", () => {
         jwtOnlyIssuerId,
         "eu-pid-device-bound-batch",
         "eu-pid-jwt-proof-only-batch",
+        "eu-pid-attestation-only",
+        "eu-pid-di-vp-only",
+        "eu-pid-request-encryption-required",
+        "eu-pid-no-request-encryption",
       ],
     });
     expect(crossIssuerCredential.status).toBe(400);

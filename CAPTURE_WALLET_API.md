@@ -8,7 +8,7 @@ This is a companion to the machine-readable [OpenAPI document](/openapi.json). T
 
 The base URL is configured by `--issuer-base-url`; production uses `https://capture-wallet.credimi.io`. Paths below are relative to that URL.
 
-- Issuer configuration IDs are `eu-pid-device-bound`, `eu-pid-jwt-key-attestation`, `eu-pid-jwt-proof-only`, `eu-pid-device-bound-batch`, and `eu-pid-jwt-proof-only-batch`, plus `attestbook-experimental` when the opt-in Attestbook integration is enabled (`ATTESTBOOK_ENABLED`).
+- Issuer configuration IDs are `eu-pid-device-bound`, `eu-pid-jwt-key-attestation`, `eu-pid-jwt-proof-only`, `eu-pid-device-bound-batch`, `eu-pid-jwt-proof-only-batch`, `eu-pid-attestation-only`, `eu-pid-di-vp-only`, `eu-pid-request-encryption-required`, and `eu-pid-no-request-encryption`, plus `attestbook-experimental` when the opt-in Attestbook integration is enabled (`ATTESTBOOK_ENABLED`).
 - `sessionId` is a UUID returned by a session-creation response.
 - JSON is the default representation unless a route states another media type.
 - Unknown session IDs return `404` with an error object. Invalid protocol input normally returns `400`.
@@ -50,7 +50,7 @@ Identifier. The internal chained OAuth server is not independently federated.
 
 | Field | Values | Default |
 | --- | --- | --- |
-| `issuer_configuration_id` | `eu-pid-device-bound`, `eu-pid-jwt-key-attestation`, `eu-pid-jwt-proof-only`, `eu-pid-device-bound-batch`, `eu-pid-jwt-proof-only-batch` | `eu-pid-device-bound` |
+| `issuer_configuration_id` | `eu-pid-device-bound`, `eu-pid-jwt-key-attestation`, `eu-pid-jwt-proof-only`, `eu-pid-device-bound-batch`, `eu-pid-jwt-proof-only-batch`, `eu-pid-attestation-only`, `eu-pid-di-vp-only`, `eu-pid-request-encryption-required`, `eu-pid-no-request-encryption` | `eu-pid-device-bound` |
 | `flow` | `pre_authorized_code`, `authorization_code` | `authorization_code` |
 | `credential_offer_mode` | `credential_offer`, `credential_offer_uri` | `credential_offer` |
 | `credential_configuration_id` | A configuration advertised by the selected issuer metadata | First configuration for the issuer |

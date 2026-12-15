@@ -102,6 +102,10 @@ describe("capture issuer server", () => {
         jwtOnlyIssuerId,
         "eu-pid-device-bound-batch",
         "eu-pid-jwt-proof-only-batch",
+        "eu-pid-attestation-only",
+        "eu-pid-di-vp-only",
+        "eu-pid-request-encryption-required",
+        "eu-pid-no-request-encryption",
       ],
       default: conformingIssuerId,
     });
@@ -268,6 +272,20 @@ describe("capture issuer server", () => {
         compliance: "deliberately-nonconforming",
         credential_issuer: `${config.issuer_base_url}/issuers/eu-pid-jwt-proof-only-batch`,
       }),
+      expect.objectContaining({
+        id: "eu-pid-attestation-only",
+        compliance: "eudi-pid-device-bound",
+        credential_configuration_ids: [
+          sdJwtCredentialConfigurationId(config, "attestation-only"),
+          mdocCredentialConfigurationId(config, "attestation-only"),
+        ],
+      }),
+      expect.objectContaining({
+        id: "eu-pid-di-vp-only",
+        compliance: "deliberately-nonconforming",
+      }),
+      expect.objectContaining({ id: "eu-pid-request-encryption-required" }),
+      expect.objectContaining({ id: "eu-pid-no-request-encryption" }),
     ]);
     expect((await request(app).get("/.well-known/openid-credential-issuer")).status).toBe(404);
     expect((await request(app).get("/.well-known/oauth-authorization-server")).status).toBe(404);

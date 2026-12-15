@@ -22,6 +22,10 @@ describe("always-on issuer configurations", () => {
       "eu-pid-jwt-proof-only",
       "eu-pid-device-bound-batch",
       "eu-pid-jwt-proof-only-batch",
+      "eu-pid-attestation-only",
+      "eu-pid-di-vp-only",
+      "eu-pid-request-encryption-required",
+      "eu-pid-no-request-encryption",
       "attestbook-experimental",
     ]);
     expect(issuerConfigurations.map((issuer) => issuer.compliance)).toEqual([
@@ -30,6 +34,10 @@ describe("always-on issuer configurations", () => {
       "deliberately-nonconforming",
       "eudi-pid-device-bound",
       "deliberately-nonconforming",
+      "eudi-pid-device-bound",
+      "deliberately-nonconforming",
+      "eudi-pid-device-bound",
+      "eudi-pid-device-bound",
       "experimental",
     ]);
   });
@@ -41,6 +49,10 @@ describe("always-on issuer configurations", () => {
       "eu-pid-jwt-proof-only",
       "eu-pid-device-bound-batch",
       "eu-pid-jwt-proof-only-batch",
+      "eu-pid-attestation-only",
+      "eu-pid-di-vp-only",
+      "eu-pid-request-encryption-required",
+      "eu-pid-no-request-encryption",
     ]);
     expect(resolvedIssuerConfigurationById(DEFAULT_CONFIG, "attestbook-experimental")).toBeNull();
     const enabled = {
