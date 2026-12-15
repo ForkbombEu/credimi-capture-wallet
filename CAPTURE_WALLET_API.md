@@ -66,6 +66,7 @@ Identifier. The internal chained OAuth server is not independently federated.
 | `claim_edits` | Edits to the top-level claims of an SD-JWT VC before it is signed; test-only | — |
 | `credential_mutation` | A named defect applied to the SD-JWT VC after it is signed; test-only | — |
 | `type_metadata` | Serves SD-JWT VC Type Metadata at the credential's `vct`; test-only | — |
+| `jwt_vc_issuer_metadata` | Signs the SD-JWT VC under an `iss` whose JWT VC Issuer Metadata this service serves, without `x5c`; test-only | — |
 | `signing_chain` | Signs the SD-JWT VC under a generated certificate chain: `valid`, `three_level`, `leaf_not_signed_by_ca`, `intermediate_not_signed_by_anchor`, `self_signed`; test-only | — |
 
 It returns `201` with `session_id`, issuer and authorization-server identifiers, the selected flow and configuration, `fixture_id` (PID credentials), `document_number` when supplied, `credential_definition` and `generated_claims` for an imported Attestbook credential, `offer_url`, `deeplink`, and `status: "created"`. A configuration belonging to another issuer is rejected. Select `eu-pid-jwt-key-attestation` to offer only the SD-JWT VC or mdoc PID with `proof_types_supported` restricted to `jwt` and `key_attestations_required: {}`, as needed for the FCAF JWT-with-key-attestation cases.
@@ -410,6 +411,46 @@ Each application adds a `credential_mutation_applied` event with `defect`, `requ
 `credentials_mutated`, and the `original` and `delivered` responses (redacted per `evidence_mode`).
 `credentials_mutated` is `0` when the defect had nothing to act on, for example `drop_disclosure` on a
 credential without Disclosures, or when the response was not a success: assert that it is at least `1`.
+
+#### JWT VC Issuer Metadata
+
+`jwt_vc_issuer_metadata` makes the SD-JWT VC resolve its issuer key through JWT VC Issuer Metadata
+(SD-JWT VC Section 3.5) instead of `x5c`, for the Wallet's issuer-key resolution cases. It follows the
+rules of [`claim_edits`](#credential-claim-edits-and-mutations) (test-only, SD-JWT VC, refused for the
+degree credential, `400` with `invalid_jwt_vc_issuer_metadata` for anything malformed) and is
+refused together with `signing_chain` and with a `claim_edits` entry for `iss`. `{}` selects every
+default. The credential Credo-TS issued is re-issued with `@sd-jwt/core`: `iss` is
+`https://<host>/jwt-vc-issuers/{session_id}`, `x5c` is removed, `kid` is the issuer key's, and the
+claims and holder binding are unchanged.
+
+```json
+{
+  "jwt_vc_issuer_metadata": {
+    "iss_trailing_slash": true,
+    "metadata_delivery": "jwks_uri",
+    "signing_key": "issuer",
+    "kid": "match",
+    "documents": { "metadata": { "body": { "issuer": "{{iss}}", "jwks": "{{jwks}}" }, "status": 200 } }
+  }
+}
+```
+
+| Member | Effect |
+| --- | --- |
+| `iss` | A custom absolute `http` or `https` URL, such as a host that resolves to an internal address (`WS_AP_MS_Metadata_082`-`084`). Nothing is hosted for it, so `documents`, `metadata_delivery` and `iss_trailing_slash` are refused with it. The Wallet's behaviour is then visible only in the credential outcome and the absence of requests here. |
+| `iss_trailing_slash` | `iss` ends with `/`, which the Wallet must remove before inserting the well-known segment (`WS_AP_IA_MetadataExchange_003`). |
+| `signing_key` | `issuer` (default) signs with the key the metadata publishes; `unrelated` signs with a key published nowhere, so the signature cannot verify. |
+| `kid` | `match` (default) carries the published key's `kid`, `mismatch` one no key has, `omit` none. |
+| `metadata_delivery` | `jwks` (default) publishes the key inline; `jwks_uri` names a generated `jwks` document. |
+| `documents` | `{body, status, content_type, cache_control}` by name, as for [`type_metadata`](#type-metadata). `metadata` replaces the generated well-known document; any other name is served at `GET /jwt-vc-issuers/{session_id}/{name}`. Placeholders `{{iss}}`, `{{jwks}}` (the issuer's public key set), `{{unrelated_jwks}}` (a set of one key that signed nothing), `{{url:name}}` and `{{integrity:name}}`; a JSON string that is exactly `{{jwks}}` or `{{unrelated_jwks}}` becomes the key set object. |
+
+The `metadata` document is served only at `GET /.well-known/jwt-vc-issuer/jwt-vc-issuers/{session_id}`:
+the segment inserted between host and path, with no terminating `/`. A Wallet that builds the URL some
+other way, for example by appending `/.well-known/jwt-vc-issuer` to `iss`, gets a `404`. Every request
+under `/jwt-vc-issuers/{session_id}/` or to the well-known URL is in `GET /sessions/{sessionId}/requests`
+with its path, headers and the response served, so the URL the Wallet chose, and whether it fetched at all,
+is evidence. `GET /sessions/{sessionId}` returns `jwt_vc_issuer_metadata` with `iss`, `well_known_url`,
+`kid_header` and each document exactly as served.
 
 #### Issuer signing chains
 

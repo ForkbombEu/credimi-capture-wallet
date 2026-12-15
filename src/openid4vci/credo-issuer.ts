@@ -77,7 +77,7 @@ import {
   wwwAuthenticateChallenge,
 } from "./notification.js";
 import { captureProofHeaders, decodeDpopHeader } from "./proofs.js";
-import { generateSigningChain } from "./signing-chain.js";
+import { signingOverride } from "./signing-override.js";
 
 const issuers = new WeakMap<CaptureStore, Promise<CredoOpenId4VciIssuer>>();
 
@@ -495,15 +495,14 @@ export class CredoOpenId4VciIssuer {
       if (!captureSession) return undefined;
       const planned = plannedClaimEdits(captureSession);
       const edits = planned?.signer === "sd-jwt-core" ? planned.edits : undefined;
-      const chain = captureSession.signing_chain;
-      if (!edits && !chain) return undefined;
       const issuerConfig = issuerAppConfig(
         this.config,
         this.requiredIssuer(issuanceSession.issuerId),
       );
-      const material = chain && (await generateSigningChain(issuerConfig, chain.variant));
-      const signingKey = material
-        ? await this.agent.kms.importKey({ privateJwk: material.privateJwk as never })
+      const override = await signingOverride(captureSession, issuerConfig);
+      if (!edits && !override) return undefined;
+      const signingKey = override?.privateJwk
+        ? await this.agent.kms.importKey({ privateJwk: override.privateJwk as never })
         : undefined;
       const keyId = signingKey?.keyId ?? issuerSigningKeyId(issuerConfig);
       try {
@@ -512,11 +511,7 @@ export class CredoOpenId4VciIssuer {
             resignSdJwtVc({
               compact,
               edits,
-              ...(material
-                ? {
-                    header: ({ kid: _kid, ...header }) => ({ ...header, x5c: material.x5c }),
-                  }
-                : {}),
+              ...(override ? { header: override.header } : {}),
               sign: async (signingInput) => {
                 const { signature } = await this.agent.kms.sign({
                   algorithm: "ES256",
@@ -529,11 +524,16 @@ export class CredoOpenId4VciIssuer {
             }),
           ),
         );
-        if (chain && material) chain.certificates = material.certificates;
+        override?.record();
         this.store.addEvent(captureSession, "credential_resigned", {
           credentials: rewritten.length,
           ...(edits ? { claim_edits: "sd-jwt-core" } : {}),
-          ...(chain ? { signing_chain: chain.variant } : {}),
+          ...(captureSession.signing_chain
+            ? { signing_chain: captureSession.signing_chain.variant }
+            : {}),
+          ...(captureSession.jwt_vc_issuer_metadata
+            ? { jwt_vc_issuer_metadata: captureSession.jwt_vc_issuer_metadata.signing_key }
+            : {}),
         });
         return rewritten;
       } finally {

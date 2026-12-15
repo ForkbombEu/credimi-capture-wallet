@@ -230,6 +230,53 @@ export function components(issuerIds: readonly string[], federationEnabled = fal
           credential_mutation: { $ref: "#/components/schemas/CredentialMutation" },
           type_metadata: { $ref: "#/components/schemas/TypeMetadata" },
           signing_chain: { $ref: "#/components/schemas/SigningChainVariant" },
+          jwt_vc_issuer_metadata: { $ref: "#/components/schemas/JwtVcIssuerMetadata" },
+        },
+      },
+      JwtVcIssuerMetadata: {
+        type: "object",
+        additionalProperties: false,
+        description:
+          "Test-only, refused with jwt_vc_issuer_metadata_not_enabled unless the deployment sets FCAF_SCENARIOS_ENABLED, with invalid_jwt_vc_issuer_metadata (and an error_description) when malformed or combined with signing_chain, with invalid_claim_edits when claim_edits names iss, and with credential_edit_unsupported_for_credential for an mdoc, an imported Attestbook credential or the degree credential. {} selects every default. The SD-JWT VC is re-issued with @sd-jwt/core (see ClaimEdits) with an iss on this service, no x5c, and a kid, so a Wallet resolves the issuer key through JWT VC Issuer Metadata (SD-JWT VC Section 3.5). The metadata is served at the well-known URL derived from iss: the segment /.well-known/jwt-vc-issuer inserted between host and path, after a terminating / of the path is removed. Every Wallet request to it, or to anything under /jwt-vc-issuers/{session_id}/, is recorded among the session's requests, including a request to a wrongly built URL, which answers 404.",
+        properties: {
+          iss: {
+            type: "string",
+            description:
+              "A custom absolute http or https iss, such as a host that resolves to an internal address. This service hosts nothing for it, so documents, metadata_delivery and iss_trailing_slash are refused with it; the credential is signed as usual and carries the kid.",
+          },
+          iss_trailing_slash: {
+            type: "boolean",
+            const: true,
+            description:
+              "iss ends with /, which the Wallet must remove before it inserts the well-known segment.",
+          },
+          signing_key: {
+            type: "string",
+            enum: ["issuer", "unrelated"],
+            default: "issuer",
+            description:
+              "issuer signs with the key the generated metadata publishes. unrelated signs with a key that signed nothing else and is published nowhere, so the signature cannot verify with the metadata.",
+          },
+          kid: {
+            type: "string",
+            enum: ["match", "mismatch", "omit"],
+            default: "match",
+            description:
+              "match carries the kid of the published issuer key. mismatch carries one no published key has. omit carries none.",
+          },
+          metadata_delivery: {
+            type: "string",
+            enum: ["jwks", "jwks_uri"],
+            default: "jwks",
+            description:
+              "How the generated metadata publishes the key: inline as jwks, or as a jwks_uri naming the generated jwks document.",
+          },
+          documents: {
+            type: "object",
+            description:
+              "Documents by name, each {body, status, content_type, cache_control} as for type_metadata. metadata replaces the generated well-known document; any other name is served at GET /jwt-vc-issuers/{session_id}/{name}. Placeholders: {{iss}}, {{jwks}} (the issuer's public key set), {{unrelated_jwks}} (a set of one key that signed nothing), {{url:name}} and {{integrity:name}}. A JSON string that is exactly {{jwks}} or {{unrelated_jwks}} becomes the key set object.",
+            additionalProperties: { type: "object", additionalProperties: true },
+          },
         },
       },
       SigningChainVariant: {
@@ -501,6 +548,11 @@ export function components(issuerIds: readonly string[], federationEnabled = fal
                 description: "Present once the credential is issued.",
               },
             },
+          },
+          jwt_vc_issuer_metadata: {
+            type: "object",
+            description:
+              "Present when the credential resolves its issuer key through JWT VC Issuer Metadata: iss, well_known_url (absent for a custom iss), signing_key, kid, the kid_header carried, and every hosted document with its url, status, content_type, cache_control, exact body and integrity.",
           },
           type_metadata: {
             type: "object",

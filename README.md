@@ -353,7 +353,8 @@ require `FCAF_SCENARIOS_ENABLED=true`. `claim_edits` adds, replaces or omits top
 turns selective disclosure off, before Credo-TS signs; `credential_mutation` breaks the signed
 credential in the Credential Response, for example with `{"defect":"alg_none"}`. `type_metadata` makes
 the credential's `vct` a URL on this service and serves the SD-JWT VC Type Metadata documents the test
-supplies, recording each fetch. Edits Credo-TS cannot sign are signed with `@sd-jwt/core`. See
+supplies, recording each fetch; `jwt_vc_issuer_metadata` does the same for the JWT VC Issuer Metadata of
+an `iss` on this service. Edits Credo-TS cannot sign are signed with `@sd-jwt/core`. See
 [Credential claim edits and mutations](CAPTURE_WALLET_API.md#credential-claim-edits-and-mutations) and
 [Type Metadata](CAPTURE_WALLET_API.md#type-metadata).
 

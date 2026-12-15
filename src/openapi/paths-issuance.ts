@@ -69,6 +69,37 @@ export function issuanceSessionPaths(): JsonRecord {
         },
       },
     },
+    "/.well-known/jwt-vc-issuer/jwt-vc-issuers/{sessionId}": {
+      get: {
+        tags: ["Issuance sessions"],
+        operationId: "getSessionJwtVcIssuerMetadata",
+        summary: "Get the JWT VC Issuer Metadata of a session",
+        description:
+          "The well-known URL SD-JWT VC Section 3.5 derives from the session's iss, serving its metadata document with the status, Content-Type and Cache-Control the test configured and no ETag. Each request is recorded among the session's requests.",
+        parameters: [sessionIdParameter],
+        responses: {
+          "200": { description: "The configured metadata document, with the configured status." },
+          "404": errorResponses["404"],
+        },
+      },
+    },
+    "/jwt-vc-issuers/{sessionId}/{name}": {
+      get: {
+        tags: ["Issuance sessions"],
+        operationId: "getSessionJwtVcIssuerDocument",
+        summary: "Get another JWT VC Issuer Metadata document of a session",
+        description:
+          "A document of the session's jwt_vc_issuer_metadata other than the metadata itself, such as the jwks_uri target. The metadata document answers only at its well-known URL.",
+        parameters: [
+          sessionIdParameter,
+          { name: "name", in: "path", required: true, schema: { type: "string" } },
+        ],
+        responses: {
+          "200": { description: "The configured document, with the configured status." },
+          "404": errorResponses["404"],
+        },
+      },
+    },
     "/sessions/{sessionId}/deeplink": {
       get: {
         tags: ["Issuance sessions"],

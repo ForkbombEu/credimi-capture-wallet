@@ -108,14 +108,18 @@ function refuse(description: string): { ok: false; description: string } {
 
 /**
  * The claim edits to apply to a session's SD-JWT VC, and who signs them. `type_metadata` becomes
- * `vct` and `vct#integrity` edits here, so both options share one signing path.
+ * `vct` and `vct#integrity` edits and `jwt_vc_issuer_metadata` an `iss` edit here, so all share one
+ * signing path.
  */
 export function plannedClaimEdits(
-  session: Pick<SessionCapture, "claim_edits" | "type_metadata">,
+  session: Pick<SessionCapture, "claim_edits" | "type_metadata" | "jwt_vc_issuer_metadata">,
 ): { edits: ClaimEdits; signer: "credo" | "sd-jwt-core" } | undefined {
   const typeMetadata = session.type_metadata;
   const set = [
     ...(session.claim_edits?.set ?? []),
+    ...(session.jwt_vc_issuer_metadata
+      ? [{ name: "iss", value: session.jwt_vc_issuer_metadata.iss }]
+      : []),
     ...(typeMetadata
       ? [
           { name: "vct", value: typeMetadata.vct },

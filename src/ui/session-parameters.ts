@@ -148,6 +148,13 @@ export function issuanceParameterGroups(
                 hint: "SD-JWT VC only. valid, three_level, leaf_not_signed_by_ca, intermediate_not_signed_by_anchor or self_signed.",
               },
               {
+                name: "jwt_vc_issuer_metadata",
+                label: "JWT VC Issuer Metadata",
+                kind: "json",
+                placeholder: "{}",
+                hint: "SD-JWT VC only. {} serves metadata for an iss on this service and drops x5c.",
+              },
+              {
                 name: "type_metadata",
                 label: "Type Metadata",
                 kind: "json",

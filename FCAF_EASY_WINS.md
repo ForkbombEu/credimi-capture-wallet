@@ -95,10 +95,13 @@ oversized-claim fixture; confirm against the case before counting it.
 | **K15** proof types per configuration | `ProtocolFlow_010d`, `010e`, `010g` | New issuers `eu-pid-attestation-only` and `eu-pid-di-vp-only`. `010f` (a Wallet that supports `attestation` against metadata that lacks it) is already served by `eu-pid-jwt-proof-only`; Credimi can point it there. |
 | **030b / 030c** request encryption | 2 | New issuers `eu-pid-no-request-encryption` and `eu-pid-request-encryption-required`; the latter refuses an unencrypted Credential Request with `invalid_encryption_parameters`. |
 | **K10** multisigned placement | 3 | `request_behavior.multisigned_placement`: `client_id: "payload"`, `verifier_info: "payload"`, `nonce: "protected_header"`. |
+| **K2** JWT VC Issuer Metadata | 12 | `jwt_vc_issuer_metadata`: serves the metadata of an `iss` on this service at the well-known URL derived from it, with `iss_trailing_slash`, `metadata_delivery` (`jwks` / `jwks_uri`), `signing_key` (`issuer` / `unrelated`), `kid` (`match` / `mismatch` / `omit`), tester documents with placeholders, and a custom `iss` for the SSRF cases. Wallet requests to a wrongly built URL are recorded and answer 404. |
 | **K11** PS384 | 1 | `request_behavior.signing_algorithm: "PS384"`. Needs the RSA verifier material, which `init` creates only with `FCAF_SCENARIOS_ENABLED`, and a Wallet configured to trust the RSA certificate. |
 
 Not verified against a real Wallet: whether it accepts `valid`, whether it accepts a credential whose
-`vct` or `cnf` was edited, or trusts the RSA certificate.
+`vct`, `iss` or `cnf` was edited, or trusts the RSA certificate. The SSRF cases (`MS_Metadata_082`-`084`)
+can only be seen as a rejected credential: the address the Wallet must not contact is not this
+service's, so no request is recorded either way.
 
 ## Probably deployment or configuration, not code (about 6 tests)
 
@@ -120,7 +123,6 @@ Check these before writing anything.
 
 | Item | Tests | Reason |
 |---|---:|---|
-| K2 JWT VC Issuer Metadata with tester-chosen `iss` | 12 | No longer hard: `claim_edits` can set `iss` and the `@sd-jwt/core` signer can drop `x5c`. What is missing is a session-scoped `/.well-known/jwt-vc-issuer/...` host like `type_metadata`, a `kid`-based header, and the SSRF fixtures (`iss` on an internal address). Capture already serves its own `/.well-known/jwt-vc-issuer` (`metadata.ts:113`). Next candidate. |
 | K4 credentials without holder binding | 4 | Service side done for SD-JWT VC (`claim_edits: {"omit": ["cnf"]}`, and an unbound presentation is verified when the DCQL says `require_cryptographic_holder_binding: false`). Open: whether the Wallet accepts a credential without `cnf` from a configuration that advertises `jwk` binding. |
 | K7 mock ETSI Trusted Lists | 7 | Needs XAdES-signed TS 119 612 documents. Credo-TS has no such capability, so `AGENTS.md` requires user approval before any other library. |
 | K12 COSE/CWT status token | 3 | New token format. |
@@ -131,10 +133,9 @@ Check these before writing anything.
 ## Suggested order from here
 
 1. Try the delivered options against the real Wallet, in this order: `claim_edits` with `omit cnf`
-   (K4), `signing_chain: valid`, `type_metadata`. Each could be refused for a reason the service
+   (K4), `signing_chain: valid`, `type_metadata`, `jwt_vc_issuer_metadata: {}`. Each could be refused for a reason the service
    cannot see, and the answer decides whether the dependent cases are worth wiring.
-2. K2, on the K1 pattern.
-3. Deployment checks for K8 and `RpIntegrity__025`.
+2. Deployment checks for K8 and `RpIntegrity__025`.
 
 ## Rules that apply to every item
 

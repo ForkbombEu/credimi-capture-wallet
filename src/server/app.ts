@@ -13,6 +13,7 @@ import { registerDiscoveryRoutes } from "./routes/discovery.js";
 import { registerForwardingRoutes } from "./routes/forwarding.js";
 import { registerIssuanceRoutes } from "./routes/issuance.js";
 import { registerIssuerMetadataRoutes } from "./routes/issuer-metadata.js";
+import { registerJwtVcIssuerMetadataRoutes } from "./routes/jwt-vc-issuer-metadata.js";
 import { registerPublicProtocolRoutes, registerPublicStaticRoutes } from "./routes/public.js";
 import { registerTypeMetadataRoutes } from "./routes/type-metadata.js";
 import { registerUiRoutes } from "./routes/ui.js";
@@ -111,6 +112,7 @@ export function createApp(config: AppConfig, store = new CaptureStore(config)): 
   registerDiscoveryRoutes(app, ctx);
   registerIssuanceRoutes(app, ctx);
   registerTypeMetadataRoutes(app, ctx);
+  registerJwtVcIssuerMetadataRoutes(app, ctx);
   registerVpSessionRoutes(app, ctx);
   registerVpRequestRoutes(app, ctx);
   registerVpSessionTailRoutes(app, ctx);

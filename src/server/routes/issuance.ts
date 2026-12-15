@@ -1,7 +1,11 @@
 import type { Express } from "express";
+import { generateSigningKey } from "../../config/fixture-certificates.js";
+import { loadIssuerPublicJwk } from "../../config/key-material.js";
+import { issuerAppConfig } from "../../configurations/resolve-urls.js";
+import { resolveJwtVcIssuerMetadata } from "../../fcaf/jwt-vc-issuer-metadata.js";
 import { resolveTypeMetadata } from "../../fcaf/type-metadata.js";
 import { revokeStatusListReference } from "../../status-list/allocation.js";
-import type { StatusListUpdateCapture } from "../../types.js";
+import type { JsonRecord, StatusListUpdateCapture } from "../../types.js";
 import { type ServerContext, requestParams } from "../context.js";
 import { parseIssuanceSessionInput } from "../issuance-session-input.js";
 import { CredentialSupersededError, createIssuanceSession } from "../issuance-session.js";
@@ -30,6 +34,7 @@ export function registerIssuanceRoutes(app: Express, ctx: ServerContext): void {
         claimEdits,
         credentialMutation,
         typeMetadata,
+        jwtVcIssuerMetadata,
         signingChain,
         importedDefinition,
       } = parsed.value;
@@ -54,6 +59,17 @@ export function registerIssuanceRoutes(app: Express, ctx: ServerContext): void {
       if (claimEdits) session.claim_edits = claimEdits;
       if (credentialMutation) session.credential_mutation = credentialMutation;
       if (signingChain) session.signing_chain = signingChain;
+      if (jwtVcIssuerMetadata) {
+        session.jwt_vc_issuer_metadata = resolveJwtVcIssuerMetadata(
+          jwtVcIssuerMetadata,
+          session.session_id,
+          config.issuer_base_url,
+          {
+            issuerJwk: loadIssuerPublicJwk(issuerAppConfig(config, issuer)),
+            unrelatedJwk: (await generateSigningKey()).publicJwk.toJson() as JsonRecord,
+          },
+        );
+      }
       if (typeMetadata) {
         session.type_metadata = resolveTypeMetadata(
           typeMetadata,

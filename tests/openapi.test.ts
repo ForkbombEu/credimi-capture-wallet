@@ -52,6 +52,8 @@ const allOnPathKeys = [
   "/sessions/{sessionId}",
   "/sessions/{sessionId}/offer",
   "/type-metadata/{sessionId}/{name}",
+  "/.well-known/jwt-vc-issuer/jwt-vc-issuers/{sessionId}",
+  "/jwt-vc-issuers/{sessionId}/{name}",
   "/sessions/{sessionId}/deeplink",
   "/sessions/{sessionId}/jwks",
   "/sessions/{sessionId}/events",

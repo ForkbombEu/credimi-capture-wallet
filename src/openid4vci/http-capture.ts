@@ -83,7 +83,9 @@ export function isOid4vciProtocolPath(path: string): boolean {
     /^\/issuers\/[^/]+\/offers\/[^/]+$/.test(path) ||
     /^\/authorization-servers\/[^/]+\/(?:authorize|token)$/.test(path) ||
     /^\/sessions\/[^/]+\/(?:offer|deeplink)$/.test(path) ||
-    /^\/type-metadata\/[^/]+\/[^/]+$/.test(path)
+    /^\/type-metadata\/[^/]+\/[^/]+$/.test(path) ||
+    /^\/jwt-vc-issuers\/[^/]+(?:\/.*)?$/.test(path) ||
+    /^\/\.well-known\/jwt-vc-issuer\/jwt-vc-issuers\/[^/]+\/?$/.test(path)
   );
 }
 

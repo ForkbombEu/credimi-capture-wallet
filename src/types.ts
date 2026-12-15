@@ -379,6 +379,8 @@ export interface SessionCapture {
   credential_mutation?: CredentialMutation;
   /** Present when the SD-JWT VC is signed under a test certificate chain. */
   signing_chain?: SigningChain;
+  /** Present when the SD-JWT VC resolves its issuer key through JWT VC Issuer Metadata. */
+  jwt_vc_issuer_metadata?: JwtVcIssuerMetadataCapture;
   /** Present when the issued SD-JWT VC's `vct` points at Type Metadata this session serves. */
   type_metadata?: TypeMetadataCapture;
   /** Scheme of the delivered offer deeplink. Absent means `openid-credential-offer://`. */
@@ -691,16 +693,34 @@ export interface SigningChain {
   certificates?: SigningChainCertificate[];
 }
 
-/** One Type Metadata document a session serves at `/type-metadata/{session_id}/{name}`. */
-export interface TypeMetadataDocument {
+/** One document a session hosts, such as Type Metadata at `/type-metadata/{session_id}/{name}`. */
+export interface HostedDocument {
   url: string;
   status: number;
   content_type: string;
   cache_control?: string;
-  /** The exact bytes served, after `{{url:...}}` and `{{integrity:...}}` were substituted. */
+  /** The exact bytes served, after placeholders were substituted. */
   body: string;
   /** Subresource-integrity string of `body`. */
   integrity: string;
+}
+
+/**
+ * The JWT VC Issuer Metadata a session's credential resolves its issuer key through (SD-JWT VC
+ * Section 3.5): the credential has no `x5c`, an `iss` URL, and a `kid`.
+ */
+export interface JwtVcIssuerMetadataCapture {
+  /** The credential's `iss`. */
+  iss: string;
+  /** Where a Wallet should fetch the metadata; absent when `iss` is not hosted by this service. */
+  well_known_url?: string;
+  /** Which key signed the credential: the issuer's published key, or one that signed nothing else. */
+  signing_key: "issuer" | "unrelated";
+  kid: "match" | "mismatch" | "omit";
+  /** The `kid` header the credential carries; absent when it was omitted. */
+  kid_header?: string;
+  /** `metadata` is served at the well-known URL, the others under `/jwt-vc-issuers/{session_id}/`. */
+  documents: Record<string, HostedDocument>;
 }
 
 /** The Type Metadata a session's credential points at, and the documents behind it. */
@@ -710,7 +730,7 @@ export interface TypeMetadataCapture {
   /** The credential's `vct#integrity`; absent when deliberately omitted. */
   vct_integrity?: string;
   /** Documents this session serves. Empty when `reused_from` names the session that does. */
-  documents: Record<string, TypeMetadataDocument>;
+  documents: Record<string, HostedDocument>;
   reused_from?: string;
 }
 

@@ -16,6 +16,10 @@ import {
 import { type CredentialRegistry, credentialRegistry } from "../credentials/registry.js";
 import { needsSdJwtCore, parseClaimEdits } from "../fcaf/claim-edits.js";
 import { CREDENTIAL_DEFECTS, credentialMutationOrNull } from "../fcaf/credential-mutation.js";
+import {
+  type JwtVcIssuerMetadataInput,
+  parseJwtVcIssuerMetadata,
+} from "../fcaf/jwt-vc-issuer-metadata.js";
 import { offerMutationOrNull } from "../fcaf/request-mutation.js";
 import { issuanceResponseScenarioOrNull } from "../fcaf/response-scenario.js";
 import { type TypeMetadataInput, parseTypeMetadata } from "../fcaf/type-metadata.js";
@@ -75,6 +79,7 @@ type IssuanceSessionInput = {
   claimEdits?: ClaimEdits;
   credentialMutation?: CredentialMutation;
   typeMetadata?: TypeMetadataInput;
+  jwtVcIssuerMetadata?: JwtVcIssuerMetadataInput;
   signingChain?: SigningChain;
   importedDefinition?: AttestbookCredentialDefinition;
 };
@@ -119,6 +124,7 @@ type FcafOptions = {
   claimEdits?: ClaimEdits;
   credentialMutation?: CredentialMutation;
   typeMetadata?: TypeMetadataInput;
+  jwtVcIssuerMetadata?: JwtVcIssuerMetadataInput;
   signingChain?: SigningChain;
 };
 
@@ -455,7 +461,10 @@ function parseCredentialEdits(
   credential: SupportedCredential,
   store: CaptureStore,
 ): CheckResult<
-  Pick<FcafOptions, "claimEdits" | "credentialMutation" | "typeMetadata" | "signingChain">
+  Pick<
+    FcafOptions,
+    "claimEdits" | "credentialMutation" | "typeMetadata" | "jwtVcIssuerMetadata" | "signingChain"
+  >
 > {
   const claimEdits = parseClaimEdits(body.claim_edits);
   if (!claimEdits.ok) {
@@ -484,6 +493,17 @@ function parseCredentialEdits(
       body: { error: "invalid_type_metadata", error_description: typeMetadata.description },
     };
   }
+  const jwtVcIssuerMetadata = parseJwtVcIssuerMetadata(body.jwt_vc_issuer_metadata);
+  if (!jwtVcIssuerMetadata.ok) {
+    return {
+      ok: false,
+      status: 400,
+      body: {
+        error: "invalid_jwt_vc_issuer_metadata",
+        error_description: jwtVcIssuerMetadata.description,
+      },
+    };
+  }
   const chainVariant = SIGNING_CHAIN_VARIANTS.find((candidate) => candidate === body.signing_chain);
   if (body.signing_chain !== undefined && !chainVariant) {
     return {
@@ -496,6 +516,7 @@ function parseCredentialEdits(
     ...(claimEdits.value ? ["claim_edits"] : []),
     ...(credentialMutation ? ["credential_mutation"] : []),
     ...(typeMetadata.value ? ["type_metadata"] : []),
+    ...(jwtVcIssuerMetadata.value ? ["jwt_vc_issuer_metadata"] : []),
     ...(chainVariant ? ["signing_chain"] : []),
   ];
   if (requested.length > 0 && !config.fcaf_scenarios_enabled) {
@@ -513,7 +534,22 @@ function parseCredentialEdits(
       },
     };
   }
-  const rewritesCredential = typeMetadata.value || chainVariant || needsSdJwtCore(claimEdits.value);
+  const rewritesCredential =
+    typeMetadata.value ||
+    jwtVcIssuerMetadata.value ||
+    chainVariant ||
+    needsSdJwtCore(claimEdits.value);
+  if (jwtVcIssuerMetadata.value && chainVariant) {
+    return {
+      ok: false,
+      status: 400,
+      body: {
+        error: "invalid_jwt_vc_issuer_metadata",
+        error_description:
+          "signing_chain puts the issuer key in x5c and jwt_vc_issuer_metadata removes it; use one",
+      },
+    };
+  }
   if (rewritesCredential && credential.vct === DEGREE_SD_JWT_VCT) {
     return {
       ok: false,
@@ -521,24 +557,26 @@ function parseCredentialEdits(
       body: {
         error: "credential_edit_unsupported_for_credential",
         error_description:
-          "type_metadata, signing_chain and claim_edits that Credo-TS cannot sign are not available for the degree credential, whose nested disclosures the @sd-jwt/core signer would flatten",
+          "type_metadata, jwt_vc_issuer_metadata, signing_chain and claim_edits that Credo-TS cannot sign are not available for the degree credential, whose nested disclosures the @sd-jwt/core signer would flatten",
         unsupported_parameters: requested,
       },
     };
   }
-  const reserved = typeMetadata.value
-    ? (claimEdits.value?.set ?? [])
-        .map(({ name }) => name)
-        .concat(claimEdits.value?.omit ?? [])
-        .find((name) => name === "vct" || name === "vct#integrity")
-    : undefined;
+  const claimNames = (claimEdits.value?.set ?? [])
+    .map(({ name }) => name)
+    .concat(claimEdits.value?.omit ?? []);
+  const reserved =
+    (typeMetadata.value
+      ? claimNames.find((name) => name === "vct" || name === "vct#integrity")
+      : undefined) ??
+    (jwtVcIssuerMetadata.value ? claimNames.find((name) => name === "iss") : undefined);
   if (reserved) {
     return {
       ok: false,
       status: 400,
       body: {
         error: "invalid_claim_edits",
-        error_description: `claim ${reserved} is set by type_metadata`,
+        error_description: `claim ${reserved} is set by type_metadata or jwt_vc_issuer_metadata`,
       },
     };
   }
@@ -548,6 +586,7 @@ function parseCredentialEdits(
       claimEdits: claimEdits.value,
       credentialMutation,
       typeMetadata: typeMetadata.value,
+      jwtVcIssuerMetadata: jwtVcIssuerMetadata.value,
       ...(chainVariant ? { signingChain: { variant: chainVariant } } : {}),
     },
   };
