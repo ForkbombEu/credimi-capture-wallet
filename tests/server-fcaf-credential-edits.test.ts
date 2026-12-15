@@ -5,7 +5,7 @@ import {
   mdocCredentialConfigurationId,
   sdJwtCredentialConfigurationId,
 } from "../src/credentials/catalogue.js";
-import { parseClaimEdits } from "../src/fcaf/claim-edits.js";
+import { needsSdJwtCore, parseClaimEdits } from "../src/fcaf/claim-edits.js";
 import {
   CREDENTIAL_DEFECTS,
   credentialMutationOrNull,
@@ -13,59 +13,13 @@ import {
 } from "../src/fcaf/credential-mutation.js";
 import { createApp } from "../src/server/app.js";
 import type { CredentialDefect, SessionCapture } from "../src/types.js";
-import { getJson, postJson } from "./support/http.js";
-import {
-  type CredentialResponse,
-  type SessionCreateResponse,
-  credentialNonce,
-  preAuthorizedToken,
-} from "./support/issuance.js";
-import { generateEs256Key } from "./support/keys.js";
-import { issuerProtocolPath, serverTestSuite } from "./support/server.js";
+import { b64, issuer, parts } from "./support/credential-issue.js";
+import { serverTestSuite } from "./support/server.js";
 
 const { config, conformingProofJwt, postDpopProof } = serverTestSuite("fake-issuer-test-");
 const scenarioConfig = { ...config, fcaf_scenarios_enabled: true };
 
-const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-const decodeSegment = (segment: string) =>
-  JSON.parse(Buffer.from(segment, "base64url").toString("utf8")) as Record<string, unknown>;
-
-/** `<jwt>~<disclosure>~<disclosure>~` split into the parts a test asserts on. */
-function parts(compact: string) {
-  const [jwt = "", ...rest] = compact.split("~");
-  const segments = jwt.split(".");
-  const [header = "", payload = "", signature] = segments;
-  const whole = segments.length === 3;
-  return {
-    segments,
-    header: whole ? decodeSegment(header) : undefined,
-    payload: whole ? decodeSegment(payload) : undefined,
-    signature,
-    disclosures: rest.slice(0, -1).map((d) => JSON.parse(Buffer.from(d, "base64url").toString())),
-    tail: rest.at(-1),
-  };
-}
-
-async function issue(app: Express, body: Record<string, unknown>) {
-  const session = await postJson<SessionCreateResponse>(app, "/sessions", {
-    flow: "pre_authorized_code",
-    ...body,
-  });
-  const dpop = await generateEs256Key();
-  const token = await preAuthorizedToken(app, session, dpop, config.issuer_base_url);
-  const nonce = await credentialNonce(app, session.issuer_configuration_id);
-  const path = issuerProtocolPath(session, "/credential");
-  const response = await request(app)
-    .post(path)
-    .set("authorization", `DPoP ${token.access_token}`)
-    .set("DPoP", await postDpopProof(dpop, path, token.access_token))
-    .send({
-      credential_configuration_id: session.credential_configuration_id,
-      proofs: { jwt: [await conformingProofJwt(await generateEs256Key(), nonce)] },
-    });
-  const capture = await getJson<SessionCapture>(app, `/sessions/${session.session_id}`);
-  return { response, capture, credential: (response.body as CredentialResponse).credentials?.[0] };
-}
+const issue = issuer(config, { conformingProofJwt, postDpopProof });
 
 describe("FCAF credential mutation", () => {
   const compact = `${b64({ alg: "ES256", typ: "dc+sd-jwt", x5c: ["cert"] })}.${b64({ vct: "v", _sd: ["d1", "d2"] })}.${"A".repeat(86)}~${b64(["s1", "a", 1])}~${b64(["s2", "b", 2])}~`;
@@ -187,17 +141,14 @@ describe("FCAF credential mutation", () => {
 
 describe("FCAF claim edits", () => {
   it.each([
-    [{ set: [{ name: "vct", value: "https://example.test/vct" }] }, /written by Credo-TS/],
-    [{ omit: ["vct"] }, /cannot be omitted/],
-    [{ set: [{ name: "iss", value: "x" }] }, /written by Credo-TS/],
-    [{ set: [{ name: "_sd_alg", value: "sha-256" }] }, /written by Credo-TS/],
-    [{ set: [{ name: "exp", value: 1, sd: true }] }, /cannot be selectively disclosable/],
+    [{ set: [{ name: "_sd_alg", value: "sha-256" }] }, /written by the SD-JWT library/],
+    [{ omit: ["_sd"] }, /written by the SD-JWT library/],
     [{ set: [{ name: "a", value: 1 }], omit: ["a"] }, /once/],
     [
       { set: [{ name: "a", value: 1, sd: true }], selective_disclosure: false },
       /cannot be combined/,
     ],
-    [{ set: [{ name: "a" }] }, /needs a value/],
+    [{ set: [{ name: "a" }] }, /needs a value or sd/],
     [{ selective_disclosure: true }, /may only be false/],
     [{ unknown: 1 }, /unknown claim_edits member/],
     [{}, /must change something/],
@@ -206,6 +157,23 @@ describe("FCAF claim edits", () => {
 
     expect(result.ok).toBe(false);
     expect(result.ok ? "" : result.description).toMatch(message);
+  });
+
+  it.each([
+    [{ set: [{ name: "email", value: "x@example.test" }] }, false],
+    [{ set: [{ name: "family_name", sd: false }] }, false],
+    [{ set: [{ name: "sub", value: "s", sd: true }] }, false],
+    [{ omit: ["email"] }, false],
+    [{ omit: ["vct"] }, true],
+    [{ omit: ["cnf"] }, true],
+    [{ set: [{ name: "vct", value: 7 }] }, true],
+    [{ set: [{ name: "iss", sd: true }] }, true],
+    [{ set: [{ name: "exp", sd: true }] }, true],
+    [{ set: [{ name: "nbf", value: 1, sd: true }] }, true],
+  ])("routes %j to @sd-jwt/core only when Credo-TS cannot sign it", (edits, core) => {
+    const parsed = parseClaimEdits(edits);
+
+    expect(parsed.ok && needsSdJwtCore(parsed.value)).toBe(core);
   });
 
   it("is refused without FCAF scenarios and for an mdoc", async () => {
@@ -219,7 +187,7 @@ describe("FCAF claim edits", () => {
       .send({ credential_configuration_id: mdocId, claim_edits: { omit: ["email"] } });
     const invalid = await request(createApp(scenarioConfig))
       .post("/sessions")
-      .send({ claim_edits: { omit: ["vct"] } });
+      .send({ claim_edits: { omit: ["_sd"] } });
 
     expect(disabled.body).toEqual({ error: "claim_edits_not_enabled" });
     expect(mdoc.body).toMatchObject({ error: "credential_edit_unsupported_for_credential" });

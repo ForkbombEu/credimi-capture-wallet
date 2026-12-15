@@ -29,6 +29,9 @@ importers:
       '@owf/mdoc':
         specifier: 0.9.3
         version: 0.9.3
+      '@sd-jwt/core':
+        specifier: 0.24.3
+        version: 0.24.3
       '@types/qrcode':
         specifier: 1.5.5
         version: 1.5.5

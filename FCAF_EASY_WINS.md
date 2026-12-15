@@ -19,24 +19,27 @@ experiment first because Credo-TS or `@sd-jwt/*` may refuse the input (see "Cred
 Both are fed from `parseFcafOptions` (`src/server/issuance-session-input.ts:351`), which is where the
 "unknown or unsupported value is a 400" rule must be enforced (`missing_fcaf_test.md`, Rules 1 and 2).
 
-## Status: Tier 1 implemented
+## Status: Tier 1 and K1 implemented
 
-`credential_mutation` (1A) and `claim_edits` (1B) are in. The Credo spike changed 1B:
+`credential_mutation` (1A), `claim_edits` (1B) and `type_metadata` (K1) are in.
 
-- Credo-TS refuses, at signing, a missing `vct`, a non-string `vct`, and `iss`, `nbf`, `exp`, `cnf`, `vct`,
-  `vct#integrity` or `status` in a Disclosure. `MS_Metadata_012`-`019` and `017a` (9 tests) therefore
-  cannot be issued through Credo. The only route found is `@sd-jwt/core`'s `SDJwtInstance` (what Credo-TS
-  wraps), which skips that validation. It is not a direct dependency, so using it needs the approval
-  `AGENTS.md` requires. **Decision pending.**
-- Credo-TS also refuses to issue a credential whose `vct` differs from the one the credential
-  configuration advertises ("vct values of the offered credential(s) do not match"). `claim_edits` cannot
-  set `vct`, so **K1 cannot reuse it**: serving a URL `vct` needs a credential configuration that
-  advertises that URL (the Attestbook import path is the likeliest fit).
+- Credo-TS refuses, at signing, a missing or non-string `vct`, a `vct` other than the advertised one,
+  and `iss`, `nbf`, `exp`, `cnf`, `vct`, `vct#integrity` or `status` in a Disclosure. With the
+  approval for `@sd-jwt/core`, `claim_edits` that need any of those are signed by re-issuing the
+  credential Credo-TS signed, with the same issuer key, header and holder binding. That unlocks
+  `MS_Metadata_012`-`019` and `017a`, and lets `type_metadata` set a URL `vct`.
+- The `@sd-jwt/core` path keeps top-level Disclosures only, so it is refused for the degree credential.
+- A credential's `vct` under `type_metadata` differs from the one in Credential Issuer Metadata, which
+  is per configuration and cannot name a per-session URL. Whether a Wallet rejects that is observable
+  in `credential_issued` / `credential_failure`.
+- Omitting `cnf` through `claim_edits` issues a credential without holder binding. K4 may be reachable
+  this way for SD-JWT VC (not yet probed against the K4 cases, which also need the Wallet to accept it).
 - `_sd_alg: sha-256` is already present in every issued SD-JWT VC, so `IssuerIntegrity_011` may need no
   change. Re-probe it before building anything.
-- `sub` and `iat` as Disclosures work (`MS_Metadata_086`).
 - An oversized claim is limited by Express's default 100 kB JSON body limit
   (`MS_Metadata_108` needs a larger one).
+- K1 is a dumb host: the test supplies every document. Not built: a response delay, and serving a
+  document under a Capture-chosen path other than `/type-metadata/{session_id}/{name}`.
 
 Original plan, kept for reference:
 

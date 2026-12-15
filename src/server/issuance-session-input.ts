@@ -7,16 +7,18 @@ import {
 import { PID_FIXTURE_IDS, pidFixtureIdOrNull } from "../configurations/shared/pid-fixtures.js";
 import type { ResolvedIssuerConfiguration } from "../configurations/types.js";
 import type { SupportedCredential } from "../credentials/catalogue.js";
+import { DEGREE_SD_JWT_VCT } from "../credentials/definitions.js";
 import {
   DEFAULT_SD_JWT_DIGEST_ALGORITHM,
   SD_JWT_DIGEST_ALGORITHMS,
   sdJwtDigestAlgorithmOrNull,
 } from "../credentials/digest-algorithm.js";
 import { type CredentialRegistry, credentialRegistry } from "../credentials/registry.js";
-import { parseClaimEdits } from "../fcaf/claim-edits.js";
+import { needsSdJwtCore, parseClaimEdits } from "../fcaf/claim-edits.js";
 import { CREDENTIAL_DEFECTS, credentialMutationOrNull } from "../fcaf/credential-mutation.js";
 import { offerMutationOrNull } from "../fcaf/request-mutation.js";
 import { issuanceResponseScenarioOrNull } from "../fcaf/response-scenario.js";
+import { type TypeMetadataInput, parseTypeMetadata } from "../fcaf/type-metadata.js";
 import { credoOpenId4VciIssuer } from "../openid4vci/credo-issuer.js";
 import { asStringOrNull, booleanOrNull } from "../shared/json.js";
 import type { CaptureStore } from "../state.js";
@@ -70,6 +72,7 @@ type IssuanceSessionInput = {
   offerMutation?: VpRequestMutationEdits;
   claimEdits?: ClaimEdits;
   credentialMutation?: CredentialMutation;
+  typeMetadata?: TypeMetadataInput;
   importedDefinition?: AttestbookCredentialDefinition;
 };
 
@@ -112,6 +115,7 @@ type FcafOptions = {
   offerMutation?: VpRequestMutationEdits;
   claimEdits?: ClaimEdits;
   credentialMutation?: CredentialMutation;
+  typeMetadata?: TypeMetadataInput;
 };
 
 export async function parseIssuanceSessionInput(
@@ -140,6 +144,7 @@ export async function parseIssuanceSessionInput(
     body,
     offerShape.value.credentialOfferMode,
     target.value.credential,
+    store,
   );
   if (!fcafOptions.ok) return fcafOptions;
   return {
@@ -366,6 +371,7 @@ function parseFcafOptions(
   body: JsonRecord,
   credentialOfferMode: CredentialOfferMode,
   credential: SupportedCredential,
+  store: CaptureStore,
 ): CheckResult<FcafOptions> {
   const evidenceMode =
     EVIDENCE_MODES.find((candidate) => candidate === (body.evidence_mode ?? "redacted")) ?? null;
@@ -420,7 +426,7 @@ function parseFcafOptions(
   if (offerMutation && credentialOfferMode === "credential_offer_uri") {
     return { ok: false, status: 400, body: { error: "offer_mutation_requires_by_value_offer" } };
   }
-  const credentialEdits = parseCredentialEdits(config, body, credential);
+  const credentialEdits = parseCredentialEdits(config, body, credential, store);
   if (!credentialEdits.ok) return credentialEdits;
   return {
     ok: true,
@@ -435,15 +441,16 @@ function parseFcafOptions(
 }
 
 /**
- * `claim_edits` changes the SD-JWT VC before Credo-TS signs it and `credential_mutation` breaks it
- * after. Both are SD-JWT VC only: an mdoc has no `credentials[].credential` string to cut up, and
- * an imported Attestbook credential's claims are owned by its rulebook.
+ * `claim_edits` and `type_metadata` change the SD-JWT VC when it is signed and `credential_mutation`
+ * breaks it after. All three are SD-JWT VC only: an mdoc has no `credentials[].credential` string
+ * to cut up, and an imported Attestbook credential's claims are owned by its rulebook.
  */
 function parseCredentialEdits(
   config: AppConfig,
   body: JsonRecord,
   credential: SupportedCredential,
-): CheckResult<Pick<FcafOptions, "claimEdits" | "credentialMutation">> {
+  store: CaptureStore,
+): CheckResult<Pick<FcafOptions, "claimEdits" | "credentialMutation" | "typeMetadata">> {
   const claimEdits = parseClaimEdits(body.claim_edits);
   if (!claimEdits.ok) {
     return {
@@ -460,9 +467,21 @@ function parseCredentialEdits(
       body: { error: "invalid_credential_mutation", supported_defects: CREDENTIAL_DEFECTS },
     };
   }
+  const typeMetadata = parseTypeMetadata(
+    body.type_metadata,
+    (sessionId) => store.getSession(sessionId)?.type_metadata,
+  );
+  if (!typeMetadata.ok) {
+    return {
+      ok: false,
+      status: 400,
+      body: { error: "invalid_type_metadata", error_description: typeMetadata.description },
+    };
+  }
   const requested = [
     ...(claimEdits.value ? ["claim_edits"] : []),
     ...(credentialMutation ? ["credential_mutation"] : []),
+    ...(typeMetadata.value ? ["type_metadata"] : []),
   ];
   if (requested.length > 0 && !config.fcaf_scenarios_enabled) {
     return { ok: false, status: 400, body: { error: `${requested[0]}_not_enabled` } };
@@ -479,7 +498,39 @@ function parseCredentialEdits(
       },
     };
   }
-  return { ok: true, value: { claimEdits: claimEdits.value, credentialMutation } };
+  const rewritesCredential = typeMetadata.value || needsSdJwtCore(claimEdits.value);
+  if (rewritesCredential && credential.vct === DEGREE_SD_JWT_VCT) {
+    return {
+      ok: false,
+      status: 400,
+      body: {
+        error: "credential_edit_unsupported_for_credential",
+        error_description:
+          "type_metadata and claim_edits that Credo-TS cannot sign are not available for the degree credential, whose nested disclosures the @sd-jwt/core signer would flatten",
+        unsupported_parameters: requested,
+      },
+    };
+  }
+  const reserved = typeMetadata.value
+    ? (claimEdits.value?.set ?? [])
+        .map(({ name }) => name)
+        .concat(claimEdits.value?.omit ?? [])
+        .find((name) => name === "vct" || name === "vct#integrity")
+    : undefined;
+  if (reserved) {
+    return {
+      ok: false,
+      status: 400,
+      body: {
+        error: "invalid_claim_edits",
+        error_description: `claim ${reserved} is set by type_metadata`,
+      },
+    };
+  }
+  return {
+    ok: true,
+    value: { claimEdits: claimEdits.value, credentialMutation, typeMetadata: typeMetadata.value },
+  };
 }
 
 export function issuerFromRequest(

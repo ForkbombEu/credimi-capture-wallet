@@ -14,6 +14,7 @@ import { registerForwardingRoutes } from "./routes/forwarding.js";
 import { registerIssuanceRoutes } from "./routes/issuance.js";
 import { registerIssuerMetadataRoutes } from "./routes/issuer-metadata.js";
 import { registerPublicProtocolRoutes, registerPublicStaticRoutes } from "./routes/public.js";
+import { registerTypeMetadataRoutes } from "./routes/type-metadata.js";
 import { registerUiRoutes } from "./routes/ui.js";
 import { registerVpRequestRoutes } from "./routes/vp-request.js";
 import { registerVpResponseRoutes } from "./routes/vp-response.js";
@@ -109,6 +110,7 @@ export function createApp(config: AppConfig, store = new CaptureStore(config)): 
   registerIssuerMetadataRoutes(app, ctx);
   registerDiscoveryRoutes(app, ctx);
   registerIssuanceRoutes(app, ctx);
+  registerTypeMetadataRoutes(app, ctx);
   registerVpSessionRoutes(app, ctx);
   registerVpRequestRoutes(app, ctx);
   registerVpSessionTailRoutes(app, ctx);

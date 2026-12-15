@@ -29,6 +29,8 @@ export function credentialMutationOrNull(value: unknown): CredentialMutation | n
 }
 
 /**
+ * @internal
+ *
  * Breaks one compact SD-JWT VC (`<jwt>~<disclosure>~...~`) as a pure string edit, so the defect is
  * the only difference from the credential Credo-TS signed. Returns `null` when the defect has
  * nothing to act on, for example `drop_disclosure` on a credential without Disclosures.

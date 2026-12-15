@@ -140,6 +140,13 @@ export function issuanceParameterGroups(
                 placeholder: '{"defect": "alg_none"}',
                 hint: "SD-JWT VC only. Breaks the credential after signing.",
               },
+              {
+                name: "type_metadata",
+                label: "Type Metadata",
+                kind: "json",
+                placeholder: '{"documents": {"type": {"body": {"vct": "{{url:type}}"}}}}',
+                hint: "SD-JWT VC only. Serves Type Metadata at the credential's vct.",
+              },
             ],
           } satisfies ParameterGroup,
         ]

@@ -25,7 +25,11 @@ import {
 } from "@credo-ts/openid4vc";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { attestbookIntegration } from "../attestbook/integration.js";
-import { loadIssuerEncryptionPrivateJwk, validateIssuerMaterial } from "../config/key-material.js";
+import {
+  issuerSigningKeyId,
+  loadIssuerEncryptionPrivateJwk,
+  validateIssuerMaterial,
+} from "../config/key-material.js";
 import { accessTokenPrivateJwkPath, privateJwkPath } from "../config/paths.js";
 import {
   resolvedIssuerConfigurationById,
@@ -35,7 +39,9 @@ import { issuerAppConfig } from "../configurations/resolve-urls.js";
 import type { ResolvedIssuerConfiguration } from "../configurations/types.js";
 import type { SupportedCredential } from "../credentials/catalogue.js";
 import { credentialRegistry } from "../credentials/registry.js";
+import { resignSdJwtVc } from "../credentials/sd-jwt-core.js";
 import { InMemoryStorageModule, NodeKmsBackend, nodeAgentDependencies } from "../credo/agent.js";
+import { plannedClaimEdits } from "../fcaf/claim-edits.js";
 import { applyRequestMutationEdits } from "../fcaf/request-mutation.js";
 import type { CaptureStore } from "../state.js";
 import { applyMdocStatusReferenceFixture } from "../status-list/malformed-mdoc-status.js";
@@ -216,6 +222,7 @@ export class CredoOpenId4VciIssuer {
     await agent.initialize();
     runtime.installMdocStatusFixtureSigner();
     runtime.installCredentialResponseNotifier();
+    runtime.installCredentialRewriter();
     // The last-known-good imported catalogue is restored before the issuer records exist, so they
     // start with it, and without contacting Attestbook.
     const integration = config.attestbook.enabled ? attestbookIntegration(config, store) : null;
@@ -467,6 +474,48 @@ export class CredoOpenId4VciIssuer {
     }
     service.notifier = (issuanceSession, credentialCount) =>
       this.credentialResponseNotificationId(issuanceSession, credentialCount);
+  }
+
+  /**
+   * Signs a session's claim edits with `@sd-jwt/core` when Credo-TS cannot (`needsSdJwtCore`): the
+   * credential Credo-TS signed is re-issued by the same issuer key with the edits applied.
+   */
+  private installCredentialRewriter(): void {
+    const service = this.agent.dependencyManager.resolve(OpenId4VcIssuerService);
+    if (!(service instanceof NotifyingIssuerService)) {
+      throw new Error("Credo OpenID4VCI issuer service does not support credential rewriting");
+    }
+    service.rewriter = async (issuanceSession, credentials) => {
+      const captureSession = this.store.getSession(
+        captureSessionIdFromCredo(issuanceSession) ?? "",
+      );
+      const planned = captureSession && plannedClaimEdits(captureSession);
+      if (!captureSession || !planned || planned.signer !== "sd-jwt-core") return undefined;
+      const keyId = issuerSigningKeyId(
+        issuerAppConfig(this.config, this.requiredIssuer(issuanceSession.issuerId)),
+      );
+      const rewritten = await Promise.all(
+        credentials.map((compact) =>
+          resignSdJwtVc({
+            compact,
+            edits: planned.edits,
+            sign: async (signingInput) => {
+              const { signature } = await this.agent.kms.sign({
+                algorithm: "ES256",
+                data: TypedArrayEncoder.fromUtf8String(signingInput),
+                keyId,
+                expectedPublicJwk: null,
+              });
+              return TypedArrayEncoder.toBase64Url(signature);
+            },
+          }),
+        ),
+      );
+      this.store.addEvent(captureSession, "claim_edits_signed_with_sd_jwt_core", {
+        credentials: rewritten.length,
+      });
+      return rewritten;
+    };
   }
 
   /**

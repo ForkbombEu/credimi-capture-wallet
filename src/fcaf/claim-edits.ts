@@ -1,26 +1,40 @@
 import type { SdJwtVcSignOptions } from "@credo-ts/core";
 import { isRecord } from "../shared/json.js";
-import type { ClaimEdits, ClaimSetEdit } from "../types.js";
+import type { ClaimEdits, ClaimSetEdit, SessionCapture } from "../types.js";
 
-/** Claims `@sd-jwt/sd-jwt-vc` refuses to place in a Disclosure ("Cannot disclose protected field"). */
+/** Claims `@sd-jwt/sd-jwt-vc`, and so Credo-TS, refuses to place in a Disclosure. */
 const PROTECTED_FROM_DISCLOSURE = ["iss", "nbf", "exp", "cnf", "vct", "vct#integrity", "status"];
 /**
- * Claims Credo-TS or the SD-JWT library write themselves, so an edit would be overwritten, plus
- * `vct`: Credo-TS refuses to issue a credential whose `vct` differs from the one the credential
- * configuration advertises.
+ * Claims Credo-TS writes or checks itself: it overwrites `iss` and `cnf`, refuses a missing or
+ * non-string `vct`, and refuses to issue a `vct` other than the one the credential configuration
+ * advertises. Editing one of them, or omitting `iat`, needs `@sd-jwt/core` (see `needsSdJwtCore`).
  */
-const CREDO_OWNED = ["iss", "cnf", "vct", "_sd", "_sd_alg", "..."];
-/** Claims Credo-TS refuses to issue without. */
-const REQUIRED = ["vct", "iss", "cnf", "iat"];
+const CREDO_CONTROLLED = ["iss", "cnf", "vct"];
+/** Written by the SD-JWT library from the disclosure frame; no edit can address them. */
+const LIBRARY_RESERVED = ["_sd", "_sd_alg", "..."];
 
 export type ClaimEditsResult =
   | { ok: true; value: ClaimEdits | undefined }
   | { ok: false; description: string };
 
 /**
- * Validates untrusted `claim_edits` input against what Credo-TS can sign. Credo-TS 0.8 requires the
- * advertised `vct` and refuses to put a protected claim in a Disclosure, so those edits are refused
- * here with a reason rather than accepted and then failing at issuance.
+ * Whether Credo-TS cannot sign these edits. Everything else is applied to Credo's own sign
+ * options; only these are signed with `@sd-jwt/core`, which has none of Credo's restrictions.
+ */
+export function needsSdJwtCore(edits: ClaimEdits | undefined): boolean {
+  if (!edits) return false;
+  return (
+    (edits.set ?? []).some(
+      ({ name, sd }) =>
+        CREDO_CONTROLLED.includes(name) ||
+        (sd === true && PROTECTED_FROM_DISCLOSURE.includes(name)),
+    ) || (edits.omit ?? []).some((name) => [...CREDO_CONTROLLED, "iat"].includes(name))
+  );
+}
+
+/**
+ * Validates untrusted `claim_edits` input. Edits Credo-TS cannot sign are accepted too, and signed
+ * with `@sd-jwt/core` instead.
  */
 export function parseClaimEdits(value: unknown): ClaimEditsResult {
   if (value === undefined) return { ok: true, value: undefined };
@@ -44,8 +58,8 @@ export function parseClaimEdits(value: unknown): ClaimEditsResult {
     return refuse("claim_edits.omit must be an array of claim names");
   }
   const omitted: string[] = omit ?? [];
-  const required = omitted.find((name) => REQUIRED.includes(name));
-  if (required) return refuse(`claim ${required} cannot be omitted: Credo-TS always issues it`);
+  const reserved = omitted.find((name) => LIBRARY_RESERVED.includes(name));
+  if (reserved) return refuse(`claim ${reserved} is written by the SD-JWT library`);
   const names = [...set.map((edit) => edit.name), ...omitted];
   if (new Set(names).size !== names.length) {
     return refuse("each claim may be named once across claim_edits.set and claim_edits.omit");
@@ -74,13 +88,14 @@ function parseSetEntry(entry: unknown): ClaimSetEdit | string {
   if (unknown.length > 0) return `unknown claim_edits.set member: ${unknown[0]}`;
   const { name, value, sd } = entry;
   if (!isClaimName(name)) return "claim_edits.set entries need a non-empty string name";
-  if (value === undefined) return `claim ${name} needs a value`;
   if (sd !== undefined && typeof sd !== "boolean") return `sd of claim ${name} must be a boolean`;
-  if (CREDO_OWNED.includes(name)) return `claim ${name} is written by Credo-TS and cannot be set`;
-  if (sd === true && PROTECTED_FROM_DISCLOSURE.includes(name)) {
-    return `claim ${name} cannot be selectively disclosable: Credo-TS refuses to sign it in a Disclosure`;
-  }
-  return { name, value, ...(sd === undefined ? {} : { sd }) };
+  if (LIBRARY_RESERVED.includes(name)) return `claim ${name} is written by the SD-JWT library`;
+  if (value === undefined && sd === undefined) return `claim ${name} needs a value or sd`;
+  return {
+    name,
+    ...(value === undefined ? {} : { value }),
+    ...(sd === undefined ? {} : { sd }),
+  };
 }
 
 function isClaimName(value: unknown): value is string {
@@ -91,30 +106,86 @@ function refuse(description: string): { ok: false; description: string } {
   return { ok: false, description };
 }
 
-/** Applies validated edits to Credo sign options. Nested disclosure frames of an edited claim are dropped. */
+/**
+ * The claim edits to apply to a session's SD-JWT VC, and who signs them. `type_metadata` becomes
+ * `vct` and `vct#integrity` edits here, so both options share one signing path.
+ */
+export function plannedClaimEdits(
+  session: Pick<SessionCapture, "claim_edits" | "type_metadata">,
+): { edits: ClaimEdits; signer: "credo" | "sd-jwt-core" } | undefined {
+  const typeMetadata = session.type_metadata;
+  const set = [
+    ...(session.claim_edits?.set ?? []),
+    ...(typeMetadata
+      ? [
+          { name: "vct", value: typeMetadata.vct },
+          ...(typeMetadata.vct_integrity
+            ? [{ name: "vct#integrity", value: typeMetadata.vct_integrity }]
+            : []),
+        ]
+      : []),
+  ];
+  const edits: ClaimEdits = {
+    ...session.claim_edits,
+    ...(set.length > 0 ? { set } : {}),
+  };
+  if (Object.keys(edits).length === 0) return undefined;
+  return { edits, signer: needsSdJwtCore(edits) ? "sd-jwt-core" : "credo" };
+}
+
+interface EditedClaims {
+  claims: Record<string, unknown>;
+  /** Top-level claims that are selectively disclosable. */
+  disclosed: Set<string>;
+  /** Names whose own nested disclosure frame was dropped because the claim was edited. */
+  edited: Set<string>;
+  selectiveDisclosure: boolean;
+}
+
+/** Applies validated edits to a claim set. A claim without a `value` keeps the one it has. */
+export function editClaims(
+  claims: Record<string, unknown>,
+  disclosed: Iterable<string>,
+  edits: ClaimEdits,
+): EditedClaims {
+  const result: EditedClaims = {
+    claims: { ...claims },
+    disclosed: new Set(disclosed),
+    edited: new Set(),
+    selectiveDisclosure: edits.selective_disclosure !== false,
+  };
+  for (const name of edits.omit ?? []) {
+    delete result.claims[name];
+    result.disclosed.delete(name);
+    result.edited.add(name);
+  }
+  for (const { name, value, sd } of edits.set ?? []) {
+    if (value !== undefined) result.claims[name] = value;
+    else if (!(name in result.claims)) throw new Error(`Claim ${name} is not in the credential`);
+    result.edited.add(name);
+    if (sd === true) result.disclosed.add(name);
+    if (sd === false) result.disclosed.delete(name);
+  }
+  return result;
+}
+
+/** Applies edits Credo-TS can sign to its sign options. */
 export function applyClaimEdits(
   options: SdJwtVcSignOptions,
   edits: ClaimEdits,
 ): SdJwtVcSignOptions {
-  const payload: Record<string, unknown> = { ...options.payload };
+  const edited = editClaims(
+    options.payload,
+    (options.disclosureFrame?._sd ?? []).map(String),
+    edits,
+  );
   const frame: Record<string, unknown> = { ...options.disclosureFrame };
-  const disclosed = new Set<unknown>(options.disclosureFrame?._sd ?? []);
-  for (const name of edits.omit ?? []) {
-    delete payload[name];
-    delete frame[name];
-    disclosed.delete(name);
-  }
-  for (const { name, value, sd } of edits.set ?? []) {
-    payload[name] = value;
-    delete frame[name];
-    if (sd === true) disclosed.add(name);
-    if (sd === false) disclosed.delete(name);
-  }
-  const disclosureFrame =
-    edits.selective_disclosure === false ? undefined : { ...frame, _sd: [...disclosed] };
+  for (const name of edited.edited) delete frame[name];
   return {
     ...options,
-    payload: payload as SdJwtVcSignOptions["payload"],
-    disclosureFrame: disclosureFrame as SdJwtVcSignOptions["disclosureFrame"],
+    payload: edited.claims as SdJwtVcSignOptions["payload"],
+    disclosureFrame: (edited.selectiveDisclosure
+      ? { ...frame, _sd: [...edited.disclosed] }
+      : undefined) as SdJwtVcSignOptions["disclosureFrame"],
   };
 }

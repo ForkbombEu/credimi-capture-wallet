@@ -342,8 +342,11 @@ Pointer edits to the by-value offer, such as `{"unset":["/credential_issuer"]}`;
 `claim_edits` and `credential_mutation` are test-only options for SD-JWT VC sessions that also
 require `FCAF_SCENARIOS_ENABLED=true`. `claim_edits` adds, replaces or omits top-level claims, or
 turns selective disclosure off, before Credo-TS signs; `credential_mutation` breaks the signed
-credential in the Credential Response, for example with `{"defect":"alg_none"}`. See
-[Credential claim edits and mutations](CAPTURE_WALLET_API.md#credential-claim-edits-and-mutations).
+credential in the Credential Response, for example with `{"defect":"alg_none"}`. `type_metadata` makes
+the credential's `vct` a URL on this service and serves the SD-JWT VC Type Metadata documents the test
+supplies, recording each fetch. Edits Credo-TS cannot sign are signed with `@sd-jwt/core`. See
+[Credential claim edits and mutations](CAPTURE_WALLET_API.md#credential-claim-edits-and-mutations) and
+[Type Metadata](CAPTURE_WALLET_API.md#type-metadata).
 
 `fixture_id` is optional and selects which predefined PID claim set the issued credential
 carries; it defaults to `pid_default`. Every fixture is a fully valid, normally signed PID, and

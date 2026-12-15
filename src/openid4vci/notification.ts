@@ -79,6 +79,15 @@ export type CredentialResponseNotifier = (
 ) => string | undefined;
 
 /**
+ * Replaces the compact SD-JWT VCs of one Credential Response after Credo-TS signed them, or
+ * returns undefined to keep them. The `@sd-jwt/core` claim edits use it.
+ */
+export type CredentialRewriter = (
+  issuanceSession: OpenId4VcIssuanceSessionRecord,
+  credentials: string[],
+) => Promise<string[] | undefined>;
+
+/**
  * Credo-TS's OpenID4VCI issuer service with the `notification_id` of OpenID4VCI 1.0 Section 8.3,
  * which the pinned Credo-TS does not set itself. The id is added to the Credential Response object
  * Credo built, before Credo serializes it, so the response encryption and FCAF scenario
@@ -88,6 +97,7 @@ export type CredentialResponseNotifier = (
 @injectable()
 export class NotifyingIssuerService extends EudiKeyAttestationIssuerService {
   notifier: CredentialResponseNotifier | undefined;
+  rewriter: CredentialRewriter | undefined;
 
   public override async createCredentialResponse(
     agentContext: AgentContext,
@@ -100,6 +110,23 @@ export class NotifyingIssuerService extends EudiKeyAttestationIssuerService {
   }> {
     const result = await super.createCredentialResponse(agentContext, options);
     const { credentialResponse } = result;
+    const issued: Array<{ credential: string }> = [];
+    for (const entry of credentialResponse.credentials ?? []) {
+      if (isRecord(entry) && typeof entry.credential === "string") {
+        issued.push(entry as { credential: string });
+      }
+    }
+    const rewritten =
+      this.rewriter && issued.length > 0
+        ? await this.rewriter(
+            result.issuanceSession,
+            issued.map(({ credential }) => credential),
+          )
+        : undefined;
+    rewritten?.forEach((credential, index) => {
+      const entry = issued[index];
+      if (entry) entry.credential = credential;
+    });
     const credentialCount = credentialResponse.credentials?.length ?? 0;
     if (credentialCount > 0 && credentialResponse.transaction_id === undefined) {
       const notificationId = this.notifier?.(result.issuanceSession, credentialCount);

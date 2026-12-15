@@ -52,6 +52,23 @@ export function issuanceSessionPaths(): JsonRecord {
         },
       },
     },
+    "/type-metadata/{sessionId}/{name}": {
+      get: {
+        tags: ["Issuance sessions"],
+        operationId: "getTypeMetadataDocument",
+        summary: "Get a Type Metadata document of a session",
+        description:
+          "Serves a document of the session's type_metadata with the status, Content-Type and Cache-Control the test configured, and no ETag. Each request is recorded among the session's requests.",
+        parameters: [
+          sessionIdParameter,
+          { name: "name", in: "path", required: true, schema: { type: "string" } },
+        ],
+        responses: {
+          "200": { description: "The configured document, with the configured status." },
+          "404": errorResponses["404"],
+        },
+      },
+    },
     "/sessions/{sessionId}/deeplink": {
       get: {
         tags: ["Issuance sessions"],

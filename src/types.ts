@@ -373,6 +373,8 @@ export interface SessionCapture {
   claim_edits?: ClaimEdits;
   /** Present when the issued SD-JWT VC was deliberately broken after signing. */
   credential_mutation?: CredentialMutation;
+  /** Present when the issued SD-JWT VC's `vct` points at Type Metadata this session serves. */
+  type_metadata?: TypeMetadataCapture;
   /** Scheme of the delivered offer deeplink. Absent means `openid-credential-offer://`. */
   offer_scheme?: CredentialOfferScheme;
   /**
@@ -631,6 +633,29 @@ export interface IssuanceResponseScenario {
   credential?: IssuanceEndpointResponseScenario;
 }
 
+/** One Type Metadata document a session serves at `/type-metadata/{session_id}/{name}`. */
+export interface TypeMetadataDocument {
+  url: string;
+  status: number;
+  content_type: string;
+  cache_control?: string;
+  /** The exact bytes served, after `{{url:...}}` and `{{integrity:...}}` were substituted. */
+  body: string;
+  /** Subresource-integrity string of `body`. */
+  integrity: string;
+}
+
+/** The Type Metadata a session's credential points at, and the documents behind it. */
+export interface TypeMetadataCapture {
+  /** The credential's `vct`. */
+  vct: string;
+  /** The credential's `vct#integrity`; absent when deliberately omitted. */
+  vct_integrity?: string;
+  /** Documents this session serves. Empty when `reused_from` names the session that does. */
+  documents: Record<string, TypeMetadataDocument>;
+  reused_from?: string;
+}
+
 export type CredentialDefect =
   | "omit_trailing_tilde"
   | "drop_signature"
@@ -648,12 +673,16 @@ export interface CredentialMutation {
 /** One top-level claim written into the payload of an issued SD-JWT VC before it is signed. */
 export interface ClaimSetEdit {
   name: string;
-  value: unknown;
+  /** Absent keeps the claim's current value, for changing only `sd`; the claim must then exist. */
+  value?: unknown;
   /** Selectively disclosable when true, issuer-signed in clear when false, unchanged when absent. */
   sd?: boolean;
 }
 
-/** Test-only edits to the top-level claims of an SD-JWT VC, applied before Credo-TS signs it. */
+/**
+ * Test-only edits to the top-level claims of an SD-JWT VC. Credo-TS signs them when it can; edits
+ * it refuses (`vct`, `iss`, `cnf`, protected claims in a Disclosure) are signed with `@sd-jwt/core`.
+ */
 export interface ClaimEdits {
   set?: ClaimSetEdit[];
   omit?: string[];

@@ -1,4 +1,5 @@
 import type { Express } from "express";
+import { resolveTypeMetadata } from "../../fcaf/type-metadata.js";
 import { revokeStatusListReference } from "../../status-list/allocation.js";
 import type { StatusListUpdateCapture } from "../../types.js";
 import { type ServerContext, requestParams } from "../context.js";
@@ -28,6 +29,7 @@ export function registerIssuanceRoutes(app: Express, ctx: ServerContext): void {
         offerMutation,
         claimEdits,
         credentialMutation,
+        typeMetadata,
         importedDefinition,
       } = parsed.value;
       const session = await createIssuanceSession(
@@ -50,6 +52,13 @@ export function registerIssuanceRoutes(app: Express, ctx: ServerContext): void {
       if (issuanceResponseScenario) session.issuance_response_scenario = issuanceResponseScenario;
       if (claimEdits) session.claim_edits = claimEdits;
       if (credentialMutation) session.credential_mutation = credentialMutation;
+      if (typeMetadata) {
+        session.type_metadata = resolveTypeMetadata(
+          typeMetadata,
+          session.session_id,
+          config.issuer_base_url,
+        );
+      }
       const offer = store.credoIssuanceOffers.get(session.session_id);
       if (!offer) throw new Error("Credo credential offer was not stored");
       return res.status(201).json({

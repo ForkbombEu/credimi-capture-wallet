@@ -24,6 +24,7 @@
     "@openid4vc/openid4vci": "0.9.2",
     "@owf/cose": "0.7.0",
     "@owf/mdoc": "0.9.3",
+    "@sd-jwt/core": "0.24.3",
     "@types/qrcode": "1.5.5",
     "express": "^4.22.3",
     "jose": "^5.9.6",

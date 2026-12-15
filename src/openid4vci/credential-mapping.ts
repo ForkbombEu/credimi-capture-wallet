@@ -13,7 +13,7 @@ import {
   numericSdJwtCredentialSignOptions,
   sdJwtCredentialSignOptions,
 } from "../credentials/signing.js";
-import { applyClaimEdits } from "../fcaf/claim-edits.js";
+import { applyClaimEdits, plannedClaimEdits } from "../fcaf/claim-edits.js";
 import {
   allocateStatusListReference,
   statusListCredentialType,
@@ -184,8 +184,10 @@ export function signingOptionsForCredential(options: {
         digestAlgorithm: captureSession.digest_algorithm,
       };
       const signOptions = staticSdJwtSignOptions(credential, { ...signingOptions, subject });
-      return captureSession.claim_edits
-        ? applyClaimEdits(signOptions, captureSession.claim_edits)
+      // Edits Credo-TS cannot sign are applied after it signed the unedited credential.
+      const planned = plannedClaimEdits(captureSession);
+      return planned?.signer === "credo"
+        ? applyClaimEdits(signOptions, planned.edits)
         : signOptions;
     }),
   };

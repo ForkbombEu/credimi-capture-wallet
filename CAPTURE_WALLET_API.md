@@ -65,6 +65,7 @@ Identifier. The internal chained OAuth server is not independently federated.
 | `offer_mutation` | JSON Pointer `set`/`unset` edits to the by-value Credential Offer; test-only | — |
 | `claim_edits` | Edits to the top-level claims of an SD-JWT VC before it is signed; test-only | — |
 | `credential_mutation` | A named defect applied to the SD-JWT VC after it is signed; test-only | — |
+| `type_metadata` | Serves SD-JWT VC Type Metadata at the credential's `vct`; test-only | — |
 
 It returns `201` with `session_id`, issuer and authorization-server identifiers, the selected flow and configuration, `fixture_id` (PID credentials), `document_number` when supplied, `credential_definition` and `generated_claims` for an imported Attestbook credential, `offer_url`, `deeplink`, and `status: "created"`. A configuration belonging to another issuer is rejected. Select `eu-pid-jwt-key-attestation` to offer only the SD-JWT VC or mdoc PID with `proof_types_supported` restricted to `jwt` and `key_attestations_required: {}`, as needed for the FCAF JWT-with-key-attestation cases.
 
@@ -380,9 +381,16 @@ credential. The applied option is returned by `GET /sessions/{sessionId}` as `cl
 | `omit` | Top-level claim names removed. |
 | `selective_disclosure` | `false` issues no `_sd`, no `_sd_alg` and no Disclosures. |
 
-Credo-TS 0.8 constrains this: `iss`, `cnf`, `iat` and the advertised `vct` cannot be set or omitted, and
-`iss`, `nbf`, `exp`, `cnf`, `vct`, `vct#integrity` and `status` cannot be made selectively disclosable.
-Those edits are refused with the reason in `error_description`. `sub` and `iat` can be Disclosures.
+A `set` entry without `value` keeps the claim's current value, so `{"name": "iss", "sd": true}` moves
+the existing `iss` into a Disclosure; the claim must exist, otherwise the Credential Request fails.
+
+Credo-TS 0.8 refuses a missing or non-string `vct`, a `vct` other than the one its credential
+configuration advertises, `iss` and `cnf` edits, and `iss`, `nbf`, `exp`, `cnf`, `vct`, `vct#integrity`
+and `status` in a Disclosure. An edit that needs any of those is signed with `@sd-jwt/core` instead
+(approved for this purpose only): the credential Credo-TS signed is re-issued with the same issuer
+key, header and holder binding, and a `claim_edits_signed_with_sd_jwt_core` event records it. That path
+keeps only top-level Disclosures and is refused for the degree credential. Everything else, including
+`sub` and `iat` as Disclosures, is signed by Credo-TS.
 
 `credential_mutation` is `{"defect": <name>}` and breaks every credential of a successful Credential
 Response as a string edit after signing, before any response encryption:
@@ -401,6 +409,49 @@ Each application adds a `credential_mutation_applied` event with `defect`, `requ
 `credentials_mutated`, and the `original` and `delivered` responses (redacted per `evidence_mode`).
 `credentials_mutated` is `0` when the defect had nothing to act on, for example `drop_disclosure` on a
 credential without Disclosures, or when the response was not a success: assert that it is at least `1`.
+
+#### Type Metadata
+
+`type_metadata` makes the issued SD-JWT VC point at SD-JWT VC Type Metadata that this service serves
+under the test's control, for the Wallet's metadata, caching, `extends`, integrity and rendering cases.
+It follows the rules of [`claim_edits`](#credential-claim-edits-and-mutations) (test-only, SD-JWT VC,
+`400` with `invalid_type_metadata` for anything malformed) and is also refused for the degree credential.
+
+```json
+{
+  "type_metadata": {
+    "documents": {
+      "primary": {
+        "body": { "vct": "{{url:primary}}", "extends": "{{url:base}}", "extends#integrity": "{{integrity:base}}" },
+        "cache_control": "max-age=60"
+      },
+      "base": { "body": { "vct": "{{url:base}}" }, "status": 200, "content_type": "application/json" }
+    },
+    "vct": "primary",
+    "vct_integrity": "valid"
+  }
+}
+```
+
+The credential then carries `vct` = `https://<host>/type-metadata/{session_id}/primary` and
+`vct#integrity` of that document's bytes. A document's `body` is JSON, or a string served verbatim (for
+a non-JSON or corrupt document); `status`, `content_type` (default `application/json`) and
+`cache_control` (default none) are sent as given, with no `ETag`. `{{url:name}}` and
+`{{integrity:name}}` in a body become that document's URL and `sha256-...` integrity; an unknown name or
+a circular integrity reference is refused. `vct_integrity` is `valid` (default), `invalid` (the digest of
+other bytes), `malformed` (not an integrity string) or `omit`.
+
+`reuse_session` instead takes another session that serves its own documents: the new credential carries
+its `vct` and `vct#integrity`, serves nothing itself, and every fetch stays on the first session. Issue
+two credentials of the same type this way to see whether a Wallet caches.
+
+`GET /sessions/{sessionId}` returns `type_metadata` with each document's `url`, `status`,
+`content_type`, `cache_control`, exact `body` and `integrity`. Every Wallet request to
+`/type-metadata/{session_id}/{name}` is listed in `GET /sessions/{sessionId}/requests` with its time,
+headers and the response served, so a count of fetches (or none) is evidence.
+
+Credo-TS issues only the `vct` its credential configuration advertises, so this `vct` differs from the
+one in Credential Issuer Metadata; the credential is re-issued with `@sd-jwt/core` as described above.
 
 #### Issuer response scenarios
 

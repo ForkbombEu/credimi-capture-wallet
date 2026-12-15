@@ -228,6 +228,7 @@ export function components(issuerIds: readonly string[], federationEnabled = fal
           },
           claim_edits: { $ref: "#/components/schemas/ClaimEdits" },
           credential_mutation: { $ref: "#/components/schemas/CredentialMutation" },
+          type_metadata: { $ref: "#/components/schemas/TypeMetadata" },
         },
       },
       ClaimEdits: {
@@ -235,16 +236,16 @@ export function components(issuerIds: readonly string[], federationEnabled = fal
         minProperties: 1,
         additionalProperties: false,
         description:
-          "Test-only, refused with claim_edits_not_enabled unless the deployment sets FCAF_SCENARIOS_ENABLED, with invalid_claim_edits (and an error_description) when malformed or not signable by Credo-TS, and with credential_edit_unsupported_for_credential for an mdoc or an imported Attestbook credential. Edits the top-level claims of the SD-JWT VC before Credo-TS signs it, so the credential stays validly signed. Credo-TS refuses to issue without iss, cnf, iat and the advertised vct, to put iss, nbf, exp, cnf, vct, vct#integrity or status in a Disclosure, and to sign a changed vct, so those edits are refused up front instead of failing at issuance. An edited claim loses any nested disclosure frame.",
+          "Test-only, refused with claim_edits_not_enabled unless the deployment sets FCAF_SCENARIOS_ENABLED, with invalid_claim_edits (and an error_description) when malformed, and with credential_edit_unsupported_for_credential for an mdoc or an imported Attestbook credential. Edits the top-level claims of the SD-JWT VC. Credo-TS signs the edits it can, so the credential stays validly signed by the issuer key. Credo-TS refuses to issue without vct, to change vct, to sign a non-string vct, to overwrite iss or cnf, and to put iss, nbf, exp, cnf, vct, vct#integrity or status in a Disclosure; an edit that needs any of those is instead signed with @sd-jwt/core, which re-issues the credential Credo-TS signed with the same issuer key and header, and logs a claim_edits_signed_with_sd_jwt_core event. That path keeps only top-level Disclosures, so it is refused for the degree credential. An edited claim loses any nested disclosure frame.",
         properties: {
           set: {
             type: "array",
             minItems: 1,
             description:
-              "Writes a top-level claim, adding it or replacing the fixture's value. A new claim is issuer-signed in clear unless sd is true; an existing claim keeps its disclosure status unless sd is given.",
+              "Writes a top-level claim, adding it or replacing the fixture's value. A new claim is issuer-signed in clear unless sd is true; an existing claim keeps its disclosure status unless sd is given. Without a value the claim keeps its current value, which must exist, so sd alone moves an existing claim such as iss or cnf into a Disclosure.",
             items: {
               type: "object",
-              required: ["name", "value"],
+              required: ["name"],
               additionalProperties: false,
               properties: {
                 name: { type: "string", minLength: 1 },
@@ -257,13 +258,59 @@ export function components(issuerIds: readonly string[], federationEnabled = fal
             type: "array",
             minItems: 1,
             items: { type: "string", minLength: 1 },
-            description: "Top-level claims removed from the credential.",
+            description:
+              "Top-level claims removed from the credential, including vct, iat and cnf.",
           },
           selective_disclosure: {
             type: "boolean",
             const: false,
             description:
               "Issues the credential with no disclosure frame: no _sd, no _sd_alg and no Disclosures.",
+          },
+        },
+      },
+      TypeMetadata: {
+        type: "object",
+        minProperties: 1,
+        additionalProperties: false,
+        description:
+          "Test-only, refused with type_metadata_not_enabled unless the deployment sets FCAF_SCENARIOS_ENABLED, with invalid_type_metadata (and an error_description) when malformed, and with credential_edit_unsupported_for_credential for an mdoc, an imported Attestbook credential or the degree credential. The issued SD-JWT VC carries a vct that is a URL on this service, and a vct#integrity, signed with @sd-jwt/core (see ClaimEdits). The documents are served at GET /type-metadata/{session_id}/{name} exactly as configured, and every request a Wallet makes to them is recorded among the session's requests. Give documents, or reuse_session. Credo-TS issues only the vct its credential configuration advertises, so the credential's vct differs from the one in Credential Issuer Metadata.",
+        properties: {
+          documents: {
+            type: "object",
+            description:
+              "Documents by name (lower-case letters, digits, _ and -). In a body, {{url:name}} is replaced by the document's URL and {{integrity:name}} by the subresource integrity (sha256-...) of its final bytes; an integrity reference may not be circular.",
+            additionalProperties: {
+              type: "object",
+              required: ["body"],
+              additionalProperties: false,
+              properties: {
+                body: { description: "A JSON value, or a string served verbatim." },
+                status: { type: "integer", minimum: 100, maximum: 599, default: 200 },
+                content_type: { type: "string", default: "application/json" },
+                cache_control: {
+                  type: "string",
+                  description: "Sent as Cache-Control; absent sends none.",
+                },
+              },
+            },
+          },
+          vct: {
+            type: "string",
+            description:
+              "Name of the document the credential's vct points at. Defaults to the first.",
+          },
+          vct_integrity: {
+            type: "string",
+            enum: ["valid", "invalid", "malformed", "omit"],
+            default: "valid",
+            description:
+              "valid is the integrity of the served vct document, invalid is that of other bytes, malformed is not an integrity string, omit issues no vct#integrity.",
+          },
+          reuse_session: {
+            type: "string",
+            description:
+              "Another session that serves its own Type Metadata. The credential carries that session's vct and vct#integrity and this session serves nothing, so a second issuance of the same type exercises a Wallet's cache and the evidence stays with the first session.",
           },
         },
       },
@@ -431,6 +478,11 @@ export function components(issuerIds: readonly string[], federationEnabled = fal
           offer_mutation: { $ref: "#/components/schemas/CredentialOfferMutation" },
           claim_edits: { $ref: "#/components/schemas/ClaimEdits" },
           credential_mutation: { $ref: "#/components/schemas/CredentialMutation" },
+          type_metadata: {
+            type: "object",
+            description:
+              "Present when the credential's vct points at Type Metadata this session serves: the vct, the vct_integrity, and every document with the url, status, content_type, cache_control, exact body and integrity it is served with. reused_from names the session that serves them when this one reuses another's.",
+          },
           initiated_by: {
             type: "string",
             const: "wallet",

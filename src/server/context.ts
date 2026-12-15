@@ -194,7 +194,9 @@ function scenarioJsonBody(text: string, scenario: IssuanceEndpointResponseScenar
 }
 
 function oid4vciRequestSessionId(store: CaptureStore, req: Request): string | null {
-  const sessionPath = /^\/sessions\/([^/]+)\/(?:offer|deeplink)$/.exec(req.path);
+  const sessionPath =
+    /^\/sessions\/([^/]+)\/(?:offer|deeplink)$/.exec(req.path) ??
+    /^\/type-metadata\/([^/]+)\/[^/]+$/.exec(req.path);
   if (sessionPath?.[1]) return decodeURIComponent(sessionPath[1]);
   const offerPath = /^\/issuers\/[^/]+\/offers\/([^/]+)$/.exec(req.path);
   if (offerPath?.[1]) {
