@@ -58,7 +58,7 @@ Identifier. The internal chained OAuth server is not independently federated.
 | `fixture_id` | Predefined PID claim set the issued credential carries; refused for an imported Attestbook credential | `pid_default` |
 | `document_number` | Any nonempty string; overrides the selected fixture's document number without changing its other claims | Selected fixture's document number |
 | `status_reference` | Shape of the `status` structure in an issued SD-JWT VC or mdoc; anything but `valid` is test-only | `valid` |
-| `digest_algorithm` | Hash function the issued SD-JWT VC digests its disclosures with: `sha-256`, `sha-384`, `sha-512` | `sha-256` |
+| `digest_algorithm` | Hash function the issued SD-JWT VC digests its disclosures with: `sha-256`, `sha-384`, `sha-512`. The credential always declares it in `_sd_alg`, `sha-256` included (`WS_AP_SM_IssuerIntegrity_011`) | `sha-256` |
 | `evidence_mode` | `redacted`, `full`; `full` is test-only | `redacted` |
 | `issuance_response_scenario` | HTTP responses the PAR and Credential endpoints deliver; test-only | — |
 | `offer_scheme` | URL scheme of the offer deeplink: `openid-credential-offer://`, `eu-eaa-offer://`, `haip-vci://` | `openid-credential-offer://` |
@@ -382,6 +382,10 @@ credential. The applied option is returned by `GET /sessions/{sessionId}` as `cl
 | `set` | `[{name, value, sd?}]`: writes a top-level claim, adding it or replacing the fixture's value. A new claim is issuer-signed in clear unless `sd` is `true`; an existing claim keeps its disclosure status unless `sd` is given. |
 | `omit` | Top-level claim names removed. |
 | `selective_disclosure` | `false` issues no `_sd`, no `_sd_alg` and no Disclosures. |
+
+`POST /sessions` accepts a body of up to 10 MB, so a claim value can be megabytes (an oversized image
+for `WS_AP_MS_Metadata_108`, a credential too large for a URL for `WS_RP_IA_MainInteraction__046`);
+every other endpoint keeps the default 100 kB limit.
 
 A `set` entry without `value` keeps the claim's current value, so `{"name": "iss", "sd": true}` moves
 the existing `iss` into a Disclosure; the claim must exist, otherwise the Credential Request fails.

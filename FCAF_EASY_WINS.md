@@ -34,10 +34,11 @@ Both are fed from `parseFcafOptions` (`src/server/issuance-session-input.ts:351`
   in `credential_issued` / `credential_failure`.
 - Omitting `cnf` through `claim_edits` issues a credential without holder binding. K4 may be reachable
   this way for SD-JWT VC (not yet probed against the K4 cases, which also need the Wallet to accept it).
-- `_sd_alg: sha-256` is already present in every issued SD-JWT VC, so `IssuerIntegrity_011` may need no
-  change. Re-probe it before building anything.
-- An oversized claim is limited by Express's default 100 kB JSON body limit
-  (`MS_Metadata_108` needs a larger one).
+- `_sd_alg: sha-256` is declared in every issued SD-JWT VC, Credo-signed or re-issued, so
+  `IssuerIntegrity_011` needs no change: Credimi can re-enable it. Confirmed by a test.
+- `POST /sessions` takes a body of up to 10 MB, so `MS_Metadata_108` (oversized image claim) and
+  `MainInteraction__046` (large credential) can be issued with `claim_edits`. Not probed: how large
+  the Wallet's ICS limit is, and whether a credential that size survives the Wallet's own limits.
 - K1 is a dumb host: the test supplies every document. Not built: a response delay, and serving a
   document under a Capture-chosen path other than `/type-metadata/{session_id}/{name}`.
 

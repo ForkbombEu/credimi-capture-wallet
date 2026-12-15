@@ -249,4 +249,50 @@ describe("FCAF claim edits", () => {
     expect(disclosures.map((disclosure) => disclosure[1])).not.toContain("family_name");
     expect(disclosures.map((disclosure) => disclosure[1])).toContain("given_name");
   });
+
+  describe("oversized claim values", () => {
+    const oversized = `data:image/jpeg;base64,${"A".repeat(1_500_000)}`;
+
+    it("issues a claim of megabytes through session creation", async () => {
+      const { credential, capture } = await issue(createApp(scenarioConfig), {
+        claim_edits: { set: [{ name: "oversized_picture", value: oversized, sd: true }] },
+      });
+      const disclosed = parts(String(credential?.credential)).disclosures.find(
+        (disclosure) => disclosure[1] === "oversized_picture",
+      );
+
+      expect(disclosed?.[2]).toBe(oversized);
+      expect(capture.claim_edits?.set?.[0]?.value).toBe(oversized);
+    });
+
+    it("keeps the default body limit on every other endpoint, and a ceiling on session creation", async () => {
+      const app = createApp(scenarioConfig);
+
+      const other = await request(app)
+        .post("/openid4vp/sessions")
+        .send({ padding: "A".repeat(200_000) });
+      const tooLarge = await request(app)
+        .post("/sessions")
+        .send({ padding: "A".repeat(11 * 1024 * 1024) });
+
+      expect(other.status).toBeGreaterThanOrEqual(400);
+      expect(tooLarge.status).toBeGreaterThanOrEqual(400);
+    });
+  });
+});
+
+describe("explicit _sd_alg", () => {
+  it.each([
+    ["by default", {}],
+    ["when digest_algorithm names sha-256", { digest_algorithm: "sha-256" }],
+  ])("declares sha-256 in a credential Credo-TS signed, %s", async (_label, body) => {
+    const { credential, capture } = await issue(createApp(config), body);
+    const { payload, header, digests } = parts(String(credential?.credential));
+
+    expect(payload?._sd_alg).toBe("sha-256");
+    for (const digest of digests) expect(payload?._sd).toContain(digest);
+    // Still the credential Credo-TS signed: the issuer certificate, and no re-issue.
+    expect(header?.x5c).toEqual(expect.any(Array));
+    expect(capture.events.some((event) => event.type === "credential_resigned")).toBe(false);
+  });
 });

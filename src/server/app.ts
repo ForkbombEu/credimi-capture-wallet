@@ -21,6 +21,9 @@ import { registerVpRequestRoutes } from "./routes/vp-request.js";
 import { registerVpResponseRoutes } from "./routes/vp-response.js";
 import { registerVpSessionRoutes, registerVpSessionTailRoutes } from "./routes/vp-sessions.js";
 
+/** Large enough for a claim value of several megabytes: `claim_edits` sets whole claim values. */
+const SESSION_BODY_LIMIT = "10mb";
+
 export function createApp(config: AppConfig, store = new CaptureStore(config)): express.Express {
   if (config.federation.enabled) validateIssuerMaterial(config);
   const app = express();
@@ -56,6 +59,17 @@ export function createApp(config: AppConfig, store = new CaptureStore(config)): 
     });
   }
 
+  // `claim_edits` carries whole claim values, such as an oversized image, so session creation takes
+  // a larger body than every other endpoint, which keeps the default limit. Once this parser has
+  // read a body the shared one below skips it.
+  app.post(
+    "/sessions",
+    express.json({
+      type: ["application/json", "application/*+json"],
+      limit: SESSION_BODY_LIMIT,
+      verify: rawBodyCapture,
+    }),
+  );
   app.use(
     express.json({
       type: ["application/json", "application/*+json"],
