@@ -21,6 +21,7 @@ import { derivedStatusListUri } from "../status-list/reference-fixtures.js";
 import type {
   AppConfig,
   JsonRecord,
+  MdocKeyAuthorizations,
   SdJwtDigestAlgorithm,
   StatusListReference,
   StatusReferenceFixture,
@@ -383,6 +384,7 @@ export function mdocCredentialSignOptions(options: {
   holderJwk: JsonRecord;
   statusListReference?: StatusListReference;
   statusReference?: StatusReferenceFixture;
+  keyAuthorizations?: MdocKeyAuthorizations;
   subject?: PidSubject;
   now?: Date;
 }): MdocSignOptionsWithStatusReference {
@@ -401,6 +403,18 @@ export function mdocCredentialSignOptions(options: {
     },
     issuerCertificate,
     holderKey: Kms.PublicJwk.fromUnknown(options.holderJwk),
+    ...(options.keyAuthorizations
+      ? {
+          keyAuthorizations: {
+            ...(options.keyAuthorizations.namespaces
+              ? { namespaces: options.keyAuthorizations.namespaces }
+              : {}),
+            ...(options.keyAuthorizations.data_elements
+              ? { dataElements: options.keyAuthorizations.data_elements }
+              : {}),
+          },
+        }
+      : {}),
     ...(options.statusListReference
       ? {
           statusInfo: {

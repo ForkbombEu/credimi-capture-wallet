@@ -36,6 +36,7 @@ export function registerIssuanceRoutes(app: Express, ctx: ServerContext): void {
         typeMetadata,
         jwtVcIssuerMetadata,
         signingChain,
+        mdocKeyAuthorizations,
         importedDefinition,
       } = parsed.value;
       const session = await createIssuanceSession(
@@ -59,6 +60,7 @@ export function registerIssuanceRoutes(app: Express, ctx: ServerContext): void {
       if (claimEdits) session.claim_edits = claimEdits;
       if (credentialMutation) session.credential_mutation = credentialMutation;
       if (signingChain) session.signing_chain = signingChain;
+      if (mdocKeyAuthorizations) session.mdoc_key_authorizations = mdocKeyAuthorizations;
       if (jwtVcIssuerMetadata) {
         session.jwt_vc_issuer_metadata = resolveJwtVcIssuerMetadata(
           jwtVcIssuerMetadata,

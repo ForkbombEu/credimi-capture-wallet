@@ -148,6 +148,13 @@ export function issuanceParameterGroups(
                 hint: "SD-JWT VC only. valid, three_level, leaf_not_signed_by_ca, intermediate_not_signed_by_anchor or self_signed.",
               },
               {
+                name: "mdoc_key_authorizations",
+                label: "mdoc key authorizations",
+                kind: "json",
+                placeholder: '{"data_elements": {"eu.europa.ec.eudi.pid.1": ["family_name"]}}',
+                hint: "mdoc only. What the holder key may authenticate in deviceSigned.",
+              },
+              {
                 name: "jwt_vc_issuer_metadata",
                 label: "JWT VC Issuer Metadata",
                 kind: "json",

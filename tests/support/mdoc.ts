@@ -84,11 +84,13 @@ export function mdocDcqlForClaims(claims: string[]): JsonRecord {
 export async function issueMdocCredential(
   app: Express,
   config: AppConfig,
+  sessionParameters: JsonRecord = {},
 ): Promise<MdocCredential> {
   const issuerConfigurationId = mdocCredentialConfigurationId(config, "key-attestation-required");
   const session = await createIssuanceSession(app, {
     credential_configuration_id: issuerConfigurationId,
     flow: "pre_authorized_code",
+    ...sessionParameters,
   });
   const dpopKey = await generateEs256Key();
   const token = await preAuthorizedToken(app, session, dpopKey, config.issuer_base_url);

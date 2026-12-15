@@ -44,6 +44,8 @@ Both are fed from `parseFcafOptions` (`src/server/issuance-session-input.ts:351`
   a `merge` into `cnf` whose `x5u` is a `{{url:name}}` of a hosted document (recipes in
   `CAPTURE_WALLET_API.md`). Not probed: whether the Wallet rejects a credential whose holder key
   carries `x5u`.
+- `RP_MS_ProtocolMessages_183` is covered by `mdoc_key_authorizations`, which Credo-TS supports
+  natively: no library beyond it. The verifier already accepts a `transaction_data` of any shape.
 - K1 is a dumb host: the test supplies every document. Not built: a response delay, and serving a
   document under a Capture-chosen path other than `/type-metadata/{session_id}/{name}`.
 

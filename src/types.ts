@@ -377,6 +377,8 @@ export interface SessionCapture {
   claim_edits?: ClaimEdits;
   /** Present when the issued SD-JWT VC was deliberately broken after signing. */
   credential_mutation?: CredentialMutation;
+  /** Present when the issued mdoc's Mobile Security Object carries key authorizations. */
+  mdoc_key_authorizations?: MdocKeyAuthorizations;
   /** Present when the SD-JWT VC is signed under a test certificate chain. */
   signing_chain?: SigningChain;
   /** Present when the SD-JWT VC resolves its issuer key through JWT VC Issuer Metadata. */
@@ -746,6 +748,18 @@ export type CredentialDefect =
 /** Test-only defect applied to the SD-JWT VCs of a Credential Response after Credo-TS signed them. */
 export interface CredentialMutation {
   defect: CredentialDefect;
+}
+
+/**
+ * What the holder key of an issued mdoc may authenticate in `deviceSigned`, written into the Mobile
+ * Security Object's `keyAuthorizations` (ISO/IEC 18013-5 9.1.2.4). Absent from the MSO, the holder
+ * key may authenticate nothing.
+ */
+export interface MdocKeyAuthorizations {
+  /** Whole namespaces the holder key may authenticate. */
+  namespaces?: string[];
+  /** Individual data elements, by namespace. */
+  data_elements?: Record<string, string[]>;
 }
 
 /** One top-level claim written into the payload of an issued SD-JWT VC before it is signed. */

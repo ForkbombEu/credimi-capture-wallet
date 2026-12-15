@@ -230,7 +230,27 @@ export function components(issuerIds: readonly string[], federationEnabled = fal
           credential_mutation: { $ref: "#/components/schemas/CredentialMutation" },
           type_metadata: { $ref: "#/components/schemas/TypeMetadata" },
           signing_chain: { $ref: "#/components/schemas/SigningChainVariant" },
+          mdoc_key_authorizations: { $ref: "#/components/schemas/MdocKeyAuthorizations" },
           jwt_vc_issuer_metadata: { $ref: "#/components/schemas/JwtVcIssuerMetadata" },
+        },
+      },
+      MdocKeyAuthorizations: {
+        type: "object",
+        minProperties: 1,
+        additionalProperties: false,
+        description:
+          "Test-only, refused with mdoc_key_authorizations_not_enabled unless the deployment sets FCAF_SCENARIOS_ENABLED, with invalid_mdoc_key_authorizations (and an error_description) when malformed, and with mdoc_key_authorizations_requires_mdoc for an SD-JWT VC or an imported Attestbook credential. Written into the issued mdoc's Mobile Security Object as deviceKeyInfo.keyAuthorizations (ISO/IEC 18013-5 9.1.2.4): what the holder key may authenticate in deviceSigned. Without it the MSO has none, and the holder key may authenticate nothing. An empty list is meaningful and authorizes nothing.",
+        properties: {
+          namespaces: {
+            type: "array",
+            items: { type: "string", minLength: 1 },
+            description: "Whole namespaces the holder key may authenticate.",
+          },
+          data_elements: {
+            type: "object",
+            additionalProperties: { type: "array", items: { type: "string", minLength: 1 } },
+            description: "Individual data elements, by namespace.",
+          },
         },
       },
       JwtVcIssuerMetadata: {
@@ -553,6 +573,7 @@ export function components(issuerIds: readonly string[], federationEnabled = fal
               },
             },
           },
+          mdoc_key_authorizations: { $ref: "#/components/schemas/MdocKeyAuthorizations" },
           jwt_vc_issuer_metadata: {
             type: "object",
             description:

@@ -66,6 +66,7 @@ Identifier. The internal chained OAuth server is not independently federated.
 | `claim_edits` | Edits to the top-level claims of an SD-JWT VC before it is signed; test-only | — |
 | `credential_mutation` | A named defect applied to the SD-JWT VC after it is signed; test-only | — |
 | `type_metadata` | Serves SD-JWT VC Type Metadata at the credential's `vct`; test-only | — |
+| `mdoc_key_authorizations` | `{namespaces?, data_elements?}` written into the mdoc's Mobile Security Object as `keyAuthorizations`; mdoc only, test-only | — |
 | `jwt_vc_issuer_metadata` | Signs the SD-JWT VC under an `iss` whose JWT VC Issuer Metadata this service serves, without `x5c`; test-only | — |
 | `signing_chain` | Signs the SD-JWT VC under a generated certificate chain: `valid`, `three_level`, `leaf_not_signed_by_ca`, `intermediate_not_signed_by_anchor`, `self_signed`; test-only | — |
 
@@ -415,6 +416,24 @@ Each application adds a `credential_mutation_applied` event with `defect`, `requ
 `credentials_mutated`, and the `original` and `delivered` responses (redacted per `evidence_mode`).
 `credentials_mutated` is `0` when the defect had nothing to act on, for example `drop_disclosure` on a
 credential without Disclosures, or when the response was not a success: assert that it is at least `1`.
+
+#### mdoc key authorizations
+
+`mdoc_key_authorizations` sets what the holder key of an issued mdoc may authenticate in
+`deviceSigned` (ISO/IEC 18013-5 9.1.2.4), written into the Mobile Security Object as
+`deviceKeyInfo.keyAuthorizations` by Credo-TS. It is test-only, mdoc-only (`400
+mdoc_key_authorizations_requires_mdoc` for an SD-JWT VC or an imported Attestbook credential),
+and `400 invalid_mdoc_key_authorizations` for anything malformed.
+
+| Member | Effect |
+| --- | --- |
+| `namespaces` | Whole namespaces the holder key may authenticate. |
+| `data_elements` | Individual data elements, by namespace: `{"eu.europa.ec.eudi.pid.1": ["family_name"]}`. |
+
+An empty list is meaningful: `{"namespaces": []}` authorizes nothing, which is also what an mdoc without
+the member means. For `WS_RP_MS_ProtocolMessages_183`, issue an mdoc that authorizes some elements,
+then send a `transaction_data` entry of the Wallet's own type that names an element outside them: the
+Wallet must reject the request. The session records what was authorized.
 
 #### JWT VC Issuer Metadata
 

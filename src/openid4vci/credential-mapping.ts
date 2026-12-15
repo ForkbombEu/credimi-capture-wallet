@@ -164,6 +164,9 @@ export function signingOptionsForCredential(options: {
           holderJwk,
           statusListReference: statusListReferences[index],
           statusReference: captureSession.status_reference,
+          ...(captureSession.mdoc_key_authorizations
+            ? { keyAuthorizations: captureSession.mdoc_key_authorizations }
+            : {}),
           subject,
         };
         return domesticPid

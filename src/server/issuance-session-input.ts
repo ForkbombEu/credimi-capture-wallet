@@ -20,6 +20,7 @@ import {
   type JwtVcIssuerMetadataInput,
   parseJwtVcIssuerMetadata,
 } from "../fcaf/jwt-vc-issuer-metadata.js";
+import { parseKeyAuthorizations } from "../fcaf/key-authorizations.js";
 import { offerMutationOrNull } from "../fcaf/request-mutation.js";
 import { issuanceResponseScenarioOrNull } from "../fcaf/response-scenario.js";
 import { type TypeMetadataInput, parseTypeMetadata } from "../fcaf/type-metadata.js";
@@ -39,6 +40,7 @@ import type {
   CredentialOfferScheme,
   EvidenceMode,
   JsonRecord,
+  MdocKeyAuthorizations,
   SdJwtDigestAlgorithm,
   SessionCapture,
   SigningChain,
@@ -81,6 +83,7 @@ type IssuanceSessionInput = {
   typeMetadata?: TypeMetadataInput;
   jwtVcIssuerMetadata?: JwtVcIssuerMetadataInput;
   signingChain?: SigningChain;
+  mdocKeyAuthorizations?: MdocKeyAuthorizations;
   importedDefinition?: AttestbookCredentialDefinition;
 };
 
@@ -126,6 +129,7 @@ type FcafOptions = {
   typeMetadata?: TypeMetadataInput;
   jwtVcIssuerMetadata?: JwtVcIssuerMetadataInput;
   signingChain?: SigningChain;
+  mdocKeyAuthorizations?: MdocKeyAuthorizations;
 };
 
 export async function parseIssuanceSessionInput(
@@ -438,6 +442,8 @@ function parseFcafOptions(
   }
   const credentialEdits = parseCredentialEdits(config, body, credential, store);
   if (!credentialEdits.ok) return credentialEdits;
+  const keyAuthorizations = parseMdocKeyAuthorizations(config, body, credential);
+  if (!keyAuthorizations.ok) return keyAuthorizations;
   return {
     ok: true,
     value: {
@@ -446,8 +452,33 @@ function parseFcafOptions(
       offerScheme,
       offerMutation,
       ...credentialEdits.value,
+      ...keyAuthorizations.value,
     },
   };
+}
+
+/** `mdoc_key_authorizations` shapes the Mobile Security Object, so it applies to an mdoc only. */
+function parseMdocKeyAuthorizations(
+  config: AppConfig,
+  body: JsonRecord,
+  credential: SupportedCredential,
+): CheckResult<Pick<FcafOptions, "mdocKeyAuthorizations">> {
+  const parsed = parseKeyAuthorizations(body.mdoc_key_authorizations);
+  if (!parsed.ok) {
+    return {
+      ok: false,
+      status: 400,
+      body: { error: "invalid_mdoc_key_authorizations", error_description: parsed.description },
+    };
+  }
+  if (!parsed.value) return { ok: true, value: {} };
+  if (!config.fcaf_scenarios_enabled) {
+    return { ok: false, status: 400, body: { error: "mdoc_key_authorizations_not_enabled" } };
+  }
+  if (credential.format !== "mso_mdoc" || credential.attestbook) {
+    return { ok: false, status: 400, body: { error: "mdoc_key_authorizations_requires_mdoc" } };
+  }
+  return { ok: true, value: { mdocKeyAuthorizations: parsed.value } };
 }
 
 /**
