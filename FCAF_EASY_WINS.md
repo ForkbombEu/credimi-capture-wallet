@@ -109,21 +109,32 @@ Not verified against a real Wallet: whether it accepts `valid`, whether it accep
 can only be seen as a rejected credential: the address the Wallet must not contact is not this
 service's, so no request is recorded either way.
 
-## Probably deployment or configuration, not code (about 6 tests)
+## Deployment checks
 
-Check these before writing anything.
+Probed on 2026-12-15 against `https://test-issuer-verifier.credimi.io`, with a browser `User-Agent`.
 
-- **K9** `x509_san_dns` (3: `Metadata__125`, `127`, `128`). Corrected: this is not only deployment.
-  `writeCertificate` emits a `dns` SAN (`key-material.ts`), so a freshly initialised verifier
-  certificate supports `x509_san_dns`, but `FCAF_FIXTURES.md` records that the EUDI service-provider
-  registry does not issue a certificate with a `dNSName` SAN, so a registry-trusted request cannot use
-  the prefix. Whether the cases can be evidenced depends on how the Wallet under test is made to trust
-  the verifier certificate. `128` also needs a `redirect_uri` on a different FQDN.
-- **K8** `openid_federation` (2: `Metadata__114`, `115`). Commit `b4d015f` (2026-12-14) added federated
-  verifier identities, behind `config.federation.enabled`. The "400 unsupported_client_id_scheme"
-  probe in the source document is dated before that. Re-probe a deployment with federation enabled.
-- **`RpIntegrity__025`** needs `verifier/verifier-ca-certificate.pem` in the data directory. Pure
-  deployment.
+- **K8 `openid_federation` (`Metadata__114`, `115`): works.** `openid_federation` sessions are created
+  (201). The entity configuration at `/openid4vp/.well-known/openid-federation` is served and its
+  signature verifies with its own key. `https://federation.credimi.io` lists the verifier entity and
+  serves a subordinate statement whose keys equal the entity configuration's. The Request Object's
+  `client_id` is `openid_federation:https://test-issuer-verifier.credimi.io/openid4vp`; its signature
+  verifies with the `credimi-fake-verifier-key` in `openid_credential_verifier.jwks`. `114`
+  (`client_metadata` present) is the default; `115` (absent) is top-level `client_metadata: null`,
+  which omits it for `direct_post` and `direct_post.jwt`. Note that `null` goes at the top level of the
+  session body, not inside `presentation_request`, where it is ignored. **Gap:** a Wallet's fetch of
+  the entity configuration is not recorded anywhere: it is not tied to a session, and `K8`'s "done
+  when" asks for it.
+- **`RpIntegrity__025`: works.** `certificate_chain: with_trust_anchor` is accepted (201). `x5c` is
+  the normal verifier certificate followed by `CN=PID Issuer CA 02` (a CA, valid to 2034-07-06); the
+  leaf is signed by it and names it as issuer, the `client_id` is the `x509_hash` of the leaf, and the
+  request verifies with the leaf key. The CA PEM is present on the deployment.
+- **K9 `x509_san_dns` (`Metadata__125`, `127`, `128`): confirmed blocked.** The deployed verifier
+  certificate is registry-issued (`CN=Credimi Test Verifier 001`) and has no `dNSName`, so a session
+  answers `500 internal_error` ("there are no SAN-DNS names") rather than a clean 400.
+- **The deployed build is older than this repository's `HEAD`.** It lists six issuers (none of the four
+  added since) and **silently ignores `claim_edits`, `credential_mutation`, and the other new session
+  options: a session is created (201) and nothing is stored.** A test run against it would pass
+  without the defect applied. Redeploy, and run `init` without `--force`, before Credimi uses them.
 
 ## Not easy: leave for later
 
@@ -138,10 +149,12 @@ Check these before writing anything.
 
 ## Suggested order from here
 
-1. Try the delivered options against the real Wallet, in this order: `claim_edits` with `omit cnf`
-   (K4), `signing_chain: valid`, `type_metadata`, `jwt_vc_issuer_metadata: {}`. Each could be refused for a reason the service
-   cannot see, and the answer decides whether the dependent cases are worth wiring.
-2. Deployment checks for K8 and `RpIntegrity__025`.
+1. Redeploy this repository, running `init` without `--force`, so the deployment has the options.
+2. Try them against the real Wallet, in this order: `claim_edits` with `omit cnf` (K4),
+   `signing_chain: valid`, `type_metadata`, `jwt_vc_issuer_metadata: {}`. Each could be refused for a
+   reason the service cannot see, and the answer decides whether the dependent cases are worth wiring.
+3. Record a Wallet's fetch of the federation entity configuration (K8's "done when"): a global
+   ledger entry, or attribution to the session whose request it follows.
 
 ## Rules that apply to every item
 
