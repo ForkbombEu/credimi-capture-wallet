@@ -753,6 +753,11 @@ export interface ClaimSetEdit {
   name: string;
   /** Absent keeps the claim's current value, for changing only `sd`; the claim must then exist. */
   value?: unknown;
+  /**
+   * Members merged into the claim's current value, which must be an object, for adding to it
+   * without knowing the rest: such as `x5u` on the holder key in `cnf`. Excludes `value`.
+   */
+  merge?: Record<string, unknown>;
   /** Selectively disclosable when true, issuer-signed in clear when false, unchanged when absent. */
   sd?: boolean;
 }

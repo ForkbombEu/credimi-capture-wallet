@@ -379,7 +379,7 @@ credential. The applied option is returned by `GET /sessions/{sessionId}` as `cl
 
 | Member | Effect |
 | --- | --- |
-| `set` | `[{name, value, sd?}]`: writes a top-level claim, adding it or replacing the fixture's value. A new claim is issuer-signed in clear unless `sd` is `true`; an existing claim keeps its disclosure status unless `sd` is given. |
+| `set` | `[{name, value?, merge?, sd?}]`: writes a top-level claim, adding it or replacing the fixture's value. A new claim is issuer-signed in clear unless `sd` is `true`; an existing claim keeps its disclosure status unless `sd` is given. `merge` (instead of `value`) deep-merges members into the claim's current object value, for adding to something the test cannot know, such as the holder key in `cnf`. In a `value` or `merge`, `{{url:name}}` becomes the URL of the `type_metadata` document `name`, so a claim can point at a document this service hosts and records; a name that is not one of `type_metadata.documents` is refused. |
 | `omit` | Top-level claim names removed. |
 | `selective_disclosure` | `false` issues no `_sd`, no `_sd_alg` and no Disclosures. |
 
@@ -483,6 +483,18 @@ identifier in the end-entity, the CA and the anchor. A `credential_resigned` eve
 The anchor is the issuer certificate this service already has, which is not a CA certificate (it has
 no `keyCertSign`), so a Wallet whose X.509 library enforces that rejects even `valid`. Issue `valid`
 first: if the Wallet rejects it, a rejection of another variant says nothing about its defect.
+
+#### Recipes
+
+- `WS_RP_MS_Metadata_067`, a claim the Type Metadata marks mandatory that is not selectively disclosable:
+  `type_metadata.documents.type.body` with `"claims":[{"path":["family_name"],"mandatory":true,"sd":"never"}]`,
+  and `claim_edits: {"set":[{"name":"family_name","sd":false}]}`, which keeps the claim's value and
+  issues it in clear.
+- `WS_RP_SM_PrivacyMechanisms_002`, a holder key that carries an `x5u` the Wallet must not fetch:
+  a `type_metadata` document `x5u` (any body, any `content_type`) and
+  `claim_edits: {"set":[{"name":"cnf","merge":{"jwk":{"x5u":"{{url:x5u}}","x5t#S256":"<base64url>"}}}]}`.
+  The holder key's own members stay; whether the Wallet fetched `x5u` is in
+  `GET /sessions/{sessionId}/requests`.
 
 #### Type Metadata
 

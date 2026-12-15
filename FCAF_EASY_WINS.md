@@ -39,6 +39,11 @@ Both are fed from `parseFcafOptions` (`src/server/issuance-session-input.ts:351`
 - `POST /sessions` takes a body of up to 10 MB, so `MS_Metadata_108` (oversized image claim) and
   `MainInteraction__046` (large credential) can be issued with `claim_edits`. Not probed: how large
   the Wallet's ICS limit is, and whether a credential that size survives the Wallet's own limits.
+- `RP_MS_Metadata_067` and `RP_SM_PrivacyMechanisms_002` need no further option: `claim_edits` with
+  `sd: false` plus a `type_metadata` claim that is `mandatory` and `sd: never`, and `claim_edits` with
+  a `merge` into `cnf` whose `x5u` is a `{{url:name}}` of a hosted document (recipes in
+  `CAPTURE_WALLET_API.md`). Not probed: whether the Wallet rejects a credential whose holder key
+  carries `x5u`.
 - K1 is a dumb host: the test supplies every document. Not built: a response delay, and serving a
   document under a Capture-chosen path other than `/type-metadata/{session_id}/{name}`.
 

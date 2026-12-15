@@ -14,7 +14,7 @@ import {
   sdJwtDigestAlgorithmOrNull,
 } from "../credentials/digest-algorithm.js";
 import { type CredentialRegistry, credentialRegistry } from "../credentials/registry.js";
-import { needsSdJwtCore, parseClaimEdits } from "../fcaf/claim-edits.js";
+import { claimEditPlaceholders, needsSdJwtCore, parseClaimEdits } from "../fcaf/claim-edits.js";
 import { CREDENTIAL_DEFECTS, credentialMutationOrNull } from "../fcaf/credential-mutation.js";
 import {
   type JwtVcIssuerMetadataInput,
@@ -559,6 +559,18 @@ function parseCredentialEdits(
         error_description:
           "type_metadata, jwt_vc_issuer_metadata, signing_chain and claim_edits that Credo-TS cannot sign are not available for the degree credential, whose nested disclosures the @sd-jwt/core signer would flatten",
         unsupported_parameters: requested,
+      },
+    };
+  }
+  const documents = typeMetadata.value?.kind === "documents" ? typeMetadata.value.documents : {};
+  const unresolved = claimEditPlaceholders(claimEdits.value).find((name) => !(name in documents));
+  if (unresolved) {
+    return {
+      ok: false,
+      status: 400,
+      body: {
+        error: "invalid_claim_edits",
+        error_description: `{{url:${unresolved}}} names no document of type_metadata.documents`,
       },
     };
   }

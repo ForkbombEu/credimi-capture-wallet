@@ -1,6 +1,6 @@
 import type { SdJwtVcSignOptions } from "@credo-ts/core";
 import { isRecord } from "../shared/json.js";
-import type { ClaimEdits, ClaimSetEdit, SessionCapture } from "../types.js";
+import type { ClaimEdits, ClaimSetEdit, JsonRecord, SessionCapture } from "../types.js";
 
 /** Claims `@sd-jwt/sd-jwt-vc`, and so Credo-TS, refuses to place in a Disclosure. */
 const PROTECTED_FROM_DISCLOSURE = ["iss", "nbf", "exp", "cnf", "vct", "vct#integrity", "status"];
@@ -84,16 +84,27 @@ export function parseClaimEdits(value: unknown): ClaimEditsResult {
 
 function parseSetEntry(entry: unknown): ClaimSetEdit | string {
   if (!isRecord(entry)) return "claim_edits.set entries must be objects";
-  const unknown = Object.keys(entry).filter((member) => !["name", "value", "sd"].includes(member));
+  const unknown = Object.keys(entry).filter(
+    (member) => !["name", "value", "merge", "sd"].includes(member),
+  );
   if (unknown.length > 0) return `unknown claim_edits.set member: ${unknown[0]}`;
-  const { name, value, sd } = entry;
+  const { name, value, merge, sd } = entry;
   if (!isClaimName(name)) return "claim_edits.set entries need a non-empty string name";
   if (sd !== undefined && typeof sd !== "boolean") return `sd of claim ${name} must be a boolean`;
   if (LIBRARY_RESERVED.includes(name)) return `claim ${name} is written by the SD-JWT library`;
-  if (value === undefined && sd === undefined) return `claim ${name} needs a value or sd`;
+  if (merge !== undefined && (!isRecord(merge) || Object.keys(merge).length === 0)) {
+    return `merge of claim ${name} must be a non-empty object`;
+  }
+  if (merge !== undefined && value !== undefined) {
+    return `claim ${name} cannot have both a value and a merge`;
+  }
+  if (value === undefined && merge === undefined && sd === undefined) {
+    return `claim ${name} needs a value, a merge or sd`;
+  }
   return {
     name,
     ...(value === undefined ? {} : { value }),
+    ...(merge === undefined ? {} : { merge }),
     ...(sd === undefined ? {} : { sd }),
   };
 }
@@ -129,12 +140,64 @@ export function plannedClaimEdits(
         ]
       : []),
   ];
-  const edits: ClaimEdits = {
-    ...session.claim_edits,
-    ...(set.length > 0 ? { set } : {}),
-  };
+  const edits: ClaimEdits = withDocumentUrls(
+    {
+      ...session.claim_edits,
+      ...(set.length > 0 ? { set } : {}),
+    },
+    typeMetadata?.documents ?? {},
+  );
   if (Object.keys(edits).length === 0) return undefined;
   return { edits, signer: needsSdJwtCore(edits) ? "sd-jwt-core" : "credo" };
+}
+
+function mergeDeep(target: JsonRecord, source: JsonRecord): JsonRecord {
+  const merged: JsonRecord = { ...target };
+  for (const [key, value] of Object.entries(source)) {
+    const current = merged[key];
+    merged[key] = isRecord(current) && isRecord(value) ? mergeDeep(current, value) : value;
+  }
+  return merged;
+}
+
+const URL_PLACEHOLDER = /\{\{url:([a-z0-9_-]+)\}\}/g;
+
+/** The `{{url:name}}` placeholders in the values and merges of an edit set. */
+export function claimEditPlaceholders(edits: ClaimEdits | undefined): string[] {
+  const text = JSON.stringify((edits?.set ?? []).map(({ value, merge }) => [value, merge]));
+  return [...text.matchAll(URL_PLACEHOLDER)].map((match) => match[1] as string);
+}
+
+/** Replaces each `{{url:name}}` with the URL of the session's Type Metadata document `name`. */
+function withDocumentUrls(
+  edits: ClaimEdits,
+  documents: Record<string, { url: string }>,
+): ClaimEdits {
+  const replace = (value: unknown): unknown => {
+    if (typeof value === "string") {
+      return value.replace(
+        URL_PLACEHOLDER,
+        (_match, name: string) => documents[name]?.url ?? _match,
+      );
+    }
+    if (Array.isArray(value)) return value.map(replace);
+    if (isRecord(value)) {
+      return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, replace(entry)]));
+    }
+    return value;
+  };
+  return {
+    ...edits,
+    ...(edits.set
+      ? {
+          set: edits.set.map(({ value, merge, ...rest }) => ({
+            ...rest,
+            ...(value === undefined ? {} : { value: replace(value) }),
+            ...(merge === undefined ? {} : { merge: replace(merge) as JsonRecord }),
+          })),
+        }
+      : {}),
+  };
 }
 
 interface EditedClaims {
@@ -163,9 +226,14 @@ export function editClaims(
     result.disclosed.delete(name);
     result.edited.add(name);
   }
-  for (const { name, value, sd } of edits.set ?? []) {
+  for (const { name, value, merge, sd } of edits.set ?? []) {
     if (value !== undefined) result.claims[name] = value;
     else if (!(name in result.claims)) throw new Error(`Claim ${name} is not in the credential`);
+    if (merge !== undefined) {
+      const current = result.claims[name];
+      if (!isRecord(current)) throw new Error(`Claim ${name} is not an object to merge into`);
+      result.claims[name] = mergeDeep(current, merge);
+    }
     result.edited.add(name);
     if (sd === true) result.disclosed.add(name);
     if (sd === false) result.disclosed.delete(name);

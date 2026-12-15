@@ -302,7 +302,7 @@ export function components(issuerIds: readonly string[], federationEnabled = fal
             type: "array",
             minItems: 1,
             description:
-              "Writes a top-level claim, adding it or replacing the fixture's value. A new claim is issuer-signed in clear unless sd is true; an existing claim keeps its disclosure status unless sd is given. Without a value the claim keeps its current value, which must exist, so sd alone moves an existing claim such as iss or cnf into a Disclosure.",
+              "Writes a top-level claim, adding it or replacing the fixture's value. A new claim is issuer-signed in clear unless sd is true; an existing claim keeps its disclosure status unless sd is given. Without a value the claim keeps its current value, which must exist, so sd alone moves an existing claim such as iss or cnf into a Disclosure. merge, instead of value, deep-merges members into the current object value (for example x5u into the holder key in cnf). In a value or merge, {{url:name}} becomes the URL of the type_metadata document name, and a name that is not one of its documents is refused.",
             items: {
               type: "object",
               required: ["name"],
@@ -310,6 +310,10 @@ export function components(issuerIds: readonly string[], federationEnabled = fal
               properties: {
                 name: { type: "string", minLength: 1 },
                 value: { description: "Any JSON value, including null." },
+                merge: {
+                  type: "object",
+                  description: "Members merged into the current object value.",
+                },
                 sd: { type: "boolean" },
               },
             },

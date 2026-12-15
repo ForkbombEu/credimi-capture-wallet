@@ -148,7 +148,7 @@ describe("FCAF claim edits", () => {
       { set: [{ name: "a", value: 1, sd: true }], selective_disclosure: false },
       /cannot be combined/,
     ],
-    [{ set: [{ name: "a" }] }, /needs a value or sd/],
+    [{ set: [{ name: "a" }] }, /needs a value, a merge or sd/],
     [{ selective_disclosure: true }, /may only be false/],
     [{ unknown: 1 }, /unknown claim_edits member/],
     [{}, /must change something/],

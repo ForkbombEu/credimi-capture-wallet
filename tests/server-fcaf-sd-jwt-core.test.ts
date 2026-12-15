@@ -4,6 +4,7 @@ import { compactVerify, importJWK } from "jose";
 import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadIssuerPublicJwk } from "../src/config/key-material.js";
+import { parseClaimEdits } from "../src/fcaf/claim-edits.js";
 import { integrityOf } from "../src/fcaf/hosted-documents.js";
 import { parseTypeMetadata } from "../src/fcaf/type-metadata.js";
 import { createApp } from "../src/server/app.js";
@@ -286,5 +287,121 @@ describe("FCAF type metadata", () => {
     expect(
       (await postJson(createApp(scenarioConfig), "/sessions", body)) as JsonRecord,
     ).toMatchObject({ status: "created" });
+  });
+});
+
+describe("FCAF claim merges and type metadata recipes", () => {
+  const typeDocuments = (...documents: JsonRecord[]) =>
+    Object.assign({ type: { body: { vct: "{{url:type}}" } } }, ...documents);
+
+  it("keeps a claim plain while the Type Metadata marks it mandatory and never selectively disclosable", async () => {
+    const app = createApp(scenarioConfig);
+    const { credential, capture } = await issue(app, {
+      type_metadata: {
+        documents: {
+          type: {
+            body: {
+              vct: "{{url:type}}",
+              claims: [{ path: ["family_name"], mandatory: true, sd: "never" }],
+            },
+          },
+        },
+      },
+      claim_edits: { set: [{ name: "family_name", sd: false }] },
+    });
+    const { payload, disclosures } = parts(String(credential?.credential));
+
+    expect(payload?.family_name).toEqual(expect.any(String));
+    expect(disclosures.map((disclosure) => disclosure[1])).not.toContain("family_name");
+    expect(disclosures.map((disclosure) => disclosure[1])).toContain("given_name");
+    expect(JSON.parse(String(capture.type_metadata?.documents.type?.body)).claims).toEqual([
+      { path: ["family_name"], mandatory: true, sd: "never" },
+    ]);
+    expect(payload?.vct).toBe(capture.type_metadata?.vct);
+    await expectValidlySigned(String(credential?.credential));
+  });
+
+  it("adds x5u and x5t#S256 to the holder key in cnf, pointing at a document this service records", async () => {
+    const app = createApp(scenarioConfig);
+    const baseline = await issue(app, {});
+    const { credential, session, capture } = await issue(app, {
+      type_metadata: {
+        documents: typeDocuments({
+          x5u: {
+            body: "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
+            content_type: "application/x-pem-file",
+          },
+        }),
+      },
+      claim_edits: {
+        set: [
+          {
+            name: "cnf",
+            merge: { jwk: { x5u: "{{url:x5u}}", "x5t#S256": "Zm9vYmFy" } },
+          },
+        ],
+      },
+    });
+    const cnf = parts(String(credential?.credential)).payload?.cnf as { jwk: JsonRecord };
+    const plainKey = (
+      parts(String(baseline.credential?.credential)).payload?.cnf as {
+        jwk: JsonRecord;
+      }
+    ).jwk;
+
+    expect(cnf.jwk).toMatchObject({
+      kty: "EC",
+      crv: "P-256",
+      x5u: `${config.issuer_base_url}/type-metadata/${session.session_id}/x5u`,
+      "x5t#S256": "Zm9vYmFy",
+    });
+    expect(Object.keys(cnf.jwk)).toEqual(expect.arrayContaining(Object.keys(plainKey)));
+    expect(capture.claim_edits?.set?.[0]?.merge).toEqual({
+      jwk: { x5u: "{{url:x5u}}", "x5t#S256": "Zm9vYmFy" },
+    });
+    await expectValidlySigned(String(credential?.credential));
+
+    await request(app).get(`/type-metadata/${session.session_id}/x5u`);
+    const requests = await getJson<{ requests: Array<{ path: string }> }>(
+      app,
+      `/sessions/${session.session_id}/requests`,
+    );
+    expect(requests.requests.map((entry) => entry.path)).toContain(
+      `/type-metadata/${session.session_id}/x5u`,
+    );
+  });
+
+  it.each([
+    [{ set: [{ name: "cnf", value: {}, merge: { a: 1 } }] }, /both a value and a merge/],
+    [{ set: [{ name: "cnf", merge: {} }] }, /merge of claim cnf must be a non-empty object/],
+    [{ set: [{ name: "cnf", merge: "x5u" }] }, /merge of claim cnf must be a non-empty object/],
+  ])("refuses %j", (edits, message) => {
+    const result = parseClaimEdits(edits);
+
+    expect(result.ok ? "" : result.description).toMatch(message);
+  });
+
+  it("refuses a {{url:name}} that names no Type Metadata document, and without Type Metadata", async () => {
+    const edit = { set: [{ name: "cnf", merge: { jwk: { x5u: "{{url:missing}}" } } }] };
+
+    const without = await request(createApp(scenarioConfig))
+      .post("/sessions")
+      .send({ claim_edits: edit });
+    const unknown = await request(createApp(scenarioConfig))
+      .post("/sessions")
+      .send({ claim_edits: edit, type_metadata: { documents: typeDocuments() } });
+
+    for (const response of [without, unknown]) {
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ error: "invalid_claim_edits" });
+    }
+  });
+
+  it("fails the credential request when the claim to merge into is not an object", async () => {
+    const { response } = await issue(createApp(scenarioConfig), {
+      claim_edits: { set: [{ name: "family_name", merge: { a: 1 } }] },
+    });
+
+    expect(response.status).toBeGreaterThanOrEqual(400);
   });
 });
