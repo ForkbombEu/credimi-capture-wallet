@@ -10,6 +10,7 @@ import { openApiDocument } from "../../openapi/document.js";
 import { verifierClientIdentifiers } from "../../openid4vp/authorization-request.js";
 import { credoOpenId4VpVerifier } from "../../openid4vp/credo-verifier.js";
 import type { ServerContext } from "../context.js";
+import { recordEntityConfigurationFetch } from "../federation-evidence.js";
 
 /** The brand font files `src/design/style.css` declares; nothing else is served from there. */
 const BRAND_FONTS: Record<string, true> = {
@@ -52,8 +53,9 @@ export function registerPublicProtocolRoutes(app: Express, ctx: ServerContext): 
   });
 
   if (config.federation.enabled) {
-    app.get("/openid4vp/.well-known/openid-federation", async (_req, res, next) => {
+    app.get("/openid4vp/.well-known/openid-federation", async (req, res, next) => {
       try {
+        recordEntityConfigurationFetch(store, req);
         const verifier = await credoOpenId4VpVerifier(config);
         const statement = await verifier.signEntityConfiguration(config.federation.authority_hints);
         res.type(ENTITY_STATEMENT_MEDIA_TYPE).send(statement);

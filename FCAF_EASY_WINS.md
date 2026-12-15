@@ -121,16 +121,18 @@ Probed on 2026-12-15 against `https://test-issuer-verifier.credimi.io`, with a b
   verifies with the `credimi-fake-verifier-key` in `openid_credential_verifier.jwks`. `114`
   (`client_metadata` present) is the default; `115` (absent) is top-level `client_metadata: null`,
   which omits it for `direct_post` and `direct_post.jwt`. Note that `null` goes at the top level of the
-  session body, not inside `presentation_request`, where it is ignored. **Gap:** a Wallet's fetch of
-  the entity configuration is not recorded anywhere: it is not tied to a session, and `K8`'s "done
-  when" asks for it.
+  session body, not inside `presentation_request`, where it is ignored. **Gap, closed locally
+  but not yet deployed:** a Wallet's fetch of the entity configuration was recorded nowhere. It is now a
+  `vp_federation_entity_configuration_retrieved` event on every federation session created in the
+  previous 120 seconds, with `candidate_sessions`.
 - **`RpIntegrity__025`: works.** `certificate_chain: with_trust_anchor` is accepted (201). `x5c` is
   the normal verifier certificate followed by `CN=PID Issuer CA 02` (a CA, valid to 2034-07-06); the
   leaf is signed by it and names it as issuer, the `client_id` is the `x509_hash` of the leaf, and the
   request verifies with the leaf key. The CA PEM is present on the deployment.
 - **K9 `x509_san_dns` (`Metadata__125`, `127`, `128`): confirmed blocked.** The deployed verifier
   certificate is registry-issued (`CN=Credimi Test Verifier 001`) and has no `dNSName`, so a session
-  answers `500 internal_error` ("there are no SAN-DNS names") rather than a clean 400.
+  answered `500 internal_error` ("there are no SAN-DNS names"). Locally it is now
+  `400 x509_san_dns_requires_dns_san` (or `x509_san_dns_host_mismatch`), not yet deployed.
 - **The deployed build is older than this repository's `HEAD`.** It lists six issuers (none of the four
   added since) and **silently ignores `claim_edits`, `credential_mutation`, and the other new session
   options: a session is created (201) and nothing is stored.** A test run against it would pass
@@ -153,8 +155,6 @@ Probed on 2026-12-15 against `https://test-issuer-verifier.credimi.io`, with a b
 2. Try them against the real Wallet, in this order: `claim_edits` with `omit cnf` (K4),
    `signing_chain: valid`, `type_metadata`, `jwt_vc_issuer_metadata: {}`. Each could be refused for a
    reason the service cannot see, and the answer decides whether the dependent cases are worth wiring.
-3. Record a Wallet's fetch of the federation entity configuration (K8's "done when"): a global
-   ledger entry, or attribution to the session whose request it follows.
 
 ## Rules that apply to every item
 

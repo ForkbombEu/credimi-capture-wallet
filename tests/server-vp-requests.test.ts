@@ -1,6 +1,11 @@
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { compactDecrypt, compactVerify, decodeJwt, decodeProtectedHeader, importJWK } from "jose";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
+import { createCertificate, generateSigningKey } from "../src/config/fixture-certificates.js";
+import { verifierCertificatePath } from "../src/config/paths.js";
 import { PID_SD_JWT_VCT } from "../src/credentials/definitions.js";
 import { createApp } from "../src/server/app.js";
 import type { JsonRecord } from "../src/types.js";
@@ -226,6 +231,43 @@ describe("capture issuer server", () => {
     );
     expect(decodeJwt(requestObject.text).client_id).toBe("x509_san_dns:issuer.example.test");
     expect(decodeProtectedHeader(requestObject.text).x5c).toEqual([expect.any(String)]);
+  });
+
+  it("refuses x509_san_dns with a stable error when the certificate has no matching dNSName", async () => {
+    const mismatch = await request(
+      createApp({ ...config, issuer_base_url: "http://elsewhere.example.test" }),
+    )
+      .post("/openid4vp/sessions")
+      .send({ client_id_scheme: "x509_san_dns" });
+
+    expect(mismatch.status).toBe(400);
+    expect(mismatch.body).toMatchObject({
+      error: "x509_san_dns_host_mismatch",
+      error_description: expect.stringContaining("issuer.example.test"),
+    });
+
+    // A certificate issued by the EUDI service-provider registry carries no dNSName at all.
+    const registryDir = mkdtempSync(join(tmpdir(), "no-dns-san-"));
+    try {
+      cpSync(config.data_dir, registryDir, { recursive: true });
+      const key = await generateSigningKey();
+      const certificate = await createCertificate({
+        subject: key,
+        authority: key,
+        commonName: "Registry Verifier",
+        ca: false,
+      });
+      writeFileSync(verifierCertificatePath(registryDir), certificate.toString("pem"));
+
+      const noSan = await request(createApp({ ...config, data_dir: registryDir }))
+        .post("/openid4vp/sessions")
+        .send({ client_id_scheme: "x509_san_dns" });
+
+      expect(noSan.status).toBe(400);
+      expect(noSan.body).toMatchObject({ error: "x509_san_dns_requires_dns_san" });
+    } finally {
+      rmSync(registryDir, { recursive: true, force: true });
+    }
   });
 
   it("creates an unsigned plain redirect_uri OpenID4VP request", async () => {

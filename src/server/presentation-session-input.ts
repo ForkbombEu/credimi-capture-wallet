@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { X509Certificate } from "@credo-ts/core";
 import { verifierCaCertificatePath, verifierRsaCertificatePath } from "../config/paths.js";
 import { requestBehaviorOrNull } from "../fcaf/request-behavior.js";
 import { requestMutationOrNull } from "../fcaf/request-mutation.js";
@@ -10,6 +11,7 @@ import {
   isEncryptedResponseMode,
   isOpenId4VpResponseMode,
 } from "../openid4vp/authorization-request.js";
+import { verifierCertificateBase64Der } from "../openid4vp/authorization-request.js";
 import { credoOpenId4VpVerifier } from "../openid4vp/credo-verifier.js";
 import { verifierChainWithTrustAnchor } from "../openid4vp/request-certificates.js";
 import { RESPONSE_URI_PLACEHOLDER } from "../openid4vp/verifier-attestation.js";
@@ -231,6 +233,8 @@ export async function validateVpSessionCombination(
       return rejection("openid_federation_requires_signed_request");
     }
   }
+  const sanDnsError = validateSanDnsClientId(config, options);
+  if (sanDnsError) return sanDnsError;
   const deliveryError = validateDeliveryCombination(options);
   if (deliveryError) return deliveryError;
   const signatureError = await validateSignatureCombination(config, options);
@@ -240,6 +244,34 @@ export async function validateVpSessionCombination(
   const multisignedError = validateMultisigned(options);
   if (multisignedError) return multisignedError;
   return validateEncryptionCombination(options);
+}
+
+/**
+ * `x509_san_dns` names the host of the `response_uri` in the Client Identifier, so the verifier
+ * certificate needs a `dNSName` SAN equal to it. Credo-TS refuses otherwise with an internal error;
+ * this says which of the two things is missing.
+ */
+function validateSanDnsClientId(
+  config: AppConfig,
+  options: VpSessionOptions,
+): VpInputRejection | undefined {
+  if (options.selectedClientIdScheme !== "x509_san_dns") return undefined;
+  const names = X509Certificate.fromEncodedCertificate(
+    verifierCertificateBase64Der(config),
+  ).sanDnsNames;
+  const host = new URL(config.issuer_base_url).hostname;
+  if (names.length === 0) {
+    return rejection(
+      "x509_san_dns_requires_dns_san",
+      "the verifier certificate has no dNSName subject alternative name; a certificate issued by the EUDI service-provider registry has none",
+    );
+  }
+  return names.includes(host)
+    ? undefined
+    : rejection(
+        "x509_san_dns_host_mismatch",
+        `the verifier certificate's dNSName names (${names.join(", ")}) do not include the response_uri host ${host}`,
+      );
 }
 
 function validateDeliveryCombination(options: VpSessionOptions): VpInputRejection | undefined {

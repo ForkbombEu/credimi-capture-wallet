@@ -23,7 +23,6 @@ export interface DocumentInput {
 export type Variables = Record<string, string | JsonObject>;
 type JsonObject = Record<string, unknown>;
 
-/** @internal */
 export function integrityOf(text: string): string {
   return `sha256-${createHash("sha256").update(text).digest("base64")}`;
 }

@@ -1,7 +1,10 @@
+import type { Request } from "express";
 import { type JWK, calculateJwkThumbprint, createLocalJWKSet, decodeJwt, jwtVerify } from "jose";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.js";
+import { recordEntityConfigurationFetch } from "../src/server/federation-evidence.js";
+import { CaptureStore } from "../src/state.js";
 import { getJson, postJson } from "./support/http.js";
 import {
   type VpSessionCreateResponse,
@@ -163,5 +166,84 @@ describe("OpenID4VP federation", () => {
       });
     expect(response.status).toBe(400);
     expect(response.body.error).toBe("invalid_presentation");
+  });
+
+  describe("entity configuration fetch evidence", () => {
+    const entityConfigurationPath = "/openid4vp/.well-known/openid-federation";
+    const retrievals = (capture: VpSessionResponse) =>
+      capture.events.filter(
+        (event) => event.type === "vp_federation_entity_configuration_retrieved",
+      );
+
+    it("records a Wallet's fetch on the federation session it follows, with the request's headers", async () => {
+      const app = federatedApp();
+      const session = await postJson<VpSessionCreateResponse>(app, "/openid4vp/sessions", options);
+
+      await request(app).get(entityConfigurationPath).set("User-Agent", "federation-wallet/1");
+      const capture = await getJson<VpSessionResponse>(
+        app,
+        `/openid4vp/sessions/${session.session_id}`,
+      );
+
+      expect(retrievals(capture)).toHaveLength(1);
+      expect(retrievals(capture)[0]?.detail).toMatchObject({
+        candidate_sessions: 1,
+        request: {
+          method: "GET",
+          target: entityConfigurationPath,
+          headers: expect.objectContaining({ "user-agent": "federation-wallet/1" }),
+        },
+      });
+    });
+
+    it("records it on every plausible session and says how many there were", async () => {
+      const app = federatedApp();
+      const first = await postJson<VpSessionCreateResponse>(app, "/openid4vp/sessions", options);
+      const second = await postJson<VpSessionCreateResponse>(app, "/openid4vp/sessions", options);
+
+      await request(app).get(entityConfigurationPath);
+
+      for (const session of [first, second]) {
+        const capture = await getJson<VpSessionResponse>(
+          app,
+          `/openid4vp/sessions/${session.session_id}`,
+        );
+        expect(retrievals(capture)[0]?.detail).toMatchObject({ candidate_sessions: 2 });
+      }
+    });
+
+    it("leaves other sessions alone, and a session older than the window", async () => {
+      const store = new CaptureStore(config);
+      const app = createApp(
+        {
+          ...config,
+          public_base_url: publicBase,
+          federation: { enabled: true, authority_hints: ["https://authority.example.test"] },
+        },
+        store,
+      );
+      const federation = await postJson<VpSessionCreateResponse>(
+        app,
+        "/openid4vp/sessions",
+        options,
+      );
+      const plain = await postJson<VpSessionCreateResponse>(app, "/openid4vp/sessions", {
+        presentation_request: { dcql_query: dcqlForClaims(["family_name"]) },
+      });
+      const created = Date.parse(store.vpSessions.get(federation.session_id)?.events[0]?.at ?? "");
+
+      recordEntityConfigurationFetch(
+        store,
+        { method: "GET", originalUrl: entityConfigurationPath, headers: {} } as Request,
+        created + 121_000,
+      );
+      await request(app).get(entityConfigurationPath);
+
+      const events = (id: string) => store.vpSessions.get(id)?.events ?? [];
+      const retrieved = (id: string) =>
+        events(id).filter((event) => event.type === "vp_federation_entity_configuration_retrieved");
+      expect(retrieved(federation.session_id)).toHaveLength(1);
+      expect(retrieved(plain.session_id)).toHaveLength(0);
+    });
   });
 });
