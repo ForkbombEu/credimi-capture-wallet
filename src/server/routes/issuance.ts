@@ -26,6 +26,8 @@ export function registerIssuanceRoutes(app: Express, ctx: ServerContext): void {
         issuanceResponseScenario,
         offerScheme,
         offerMutation,
+        claimEdits,
+        credentialMutation,
         importedDefinition,
       } = parsed.value;
       const session = await createIssuanceSession(
@@ -46,6 +48,8 @@ export function registerIssuanceRoutes(app: Express, ctx: ServerContext): void {
         importedDefinition,
       );
       if (issuanceResponseScenario) session.issuance_response_scenario = issuanceResponseScenario;
+      if (claimEdits) session.claim_edits = claimEdits;
+      if (credentialMutation) session.credential_mutation = credentialMutation;
       const offer = store.credoIssuanceOffers.get(session.session_id);
       if (!offer) throw new Error("Credo credential offer was not stored");
       return res.status(201).json({

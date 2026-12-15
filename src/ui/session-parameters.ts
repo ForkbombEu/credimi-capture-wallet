@@ -125,6 +125,21 @@ export function issuanceParameterGroups(
                 placeholder: '{"unset": ["/credential_issuer"]}',
                 hint: "Applies to a by-value offer only.",
               },
+              {
+                name: "claim_edits",
+                label: "Claim edits",
+                kind: "json",
+                placeholder:
+                  '{"set": [{"name": "sub", "value": "s", "sd": true}], "omit": ["email"]}',
+                hint: "SD-JWT VC only. Edits claims before signing.",
+              },
+              {
+                name: "credential_mutation",
+                label: "Credential mutation",
+                kind: "json",
+                placeholder: '{"defect": "alg_none"}',
+                hint: "SD-JWT VC only. Breaks the credential after signing.",
+              },
             ],
           } satisfies ParameterGroup,
         ]

@@ -19,7 +19,26 @@ experiment first because Credo-TS or `@sd-jwt/*` may refuse the input (see "Cred
 Both are fed from `parseFcafOptions` (`src/server/issuance-session-input.ts:351`), which is where the
 "unknown or unsupported value is a 400" rule must be enforced (`missing_fcaf_test.md`, Rules 1 and 2).
 
-## Tier 1: do first (about 25 tests, no new infrastructure)
+## Status: Tier 1 implemented
+
+`credential_mutation` (1A) and `claim_edits` (1B) are in. The Credo spike changed 1B:
+
+- Credo-TS refuses, at signing, a missing `vct`, a non-string `vct`, and `iss`, `nbf`, `exp`, `cnf`, `vct`,
+  `vct#integrity` or `status` in a Disclosure. `MS_Metadata_012`-`019` and `017a` (9 tests) therefore
+  cannot be issued through Credo. The only route found is `@sd-jwt/core`'s `SDJwtInstance` (what Credo-TS
+  wraps), which skips that validation. It is not a direct dependency, so using it needs the approval
+  `AGENTS.md` requires. **Decision pending.**
+- Credo-TS also refuses to issue a credential whose `vct` differs from the one the credential
+  configuration advertises ("vct values of the offered credential(s) do not match"). `claim_edits` cannot
+  set `vct`, so **K1 cannot reuse it**: serving a URL `vct` needs a credential configuration that
+  advertises that URL (the Attestbook import path is the likeliest fit).
+- `_sd_alg: sha-256` is already present in every issued SD-JWT VC, so `IssuerIntegrity_011` may need no
+  change. Re-probe it before building anything.
+- `sub` and `iat` as Disclosures work (`MS_Metadata_086`).
+- An oversized claim is limited by Express's default 100 kB JSON body limit
+  (`MS_Metadata_108` needs a larger one).
+
+Original plan, kept for reference:
 
 ### 1A. `credential_mutation`: string-level defects on the signed SD-JWT (seam 2)
 

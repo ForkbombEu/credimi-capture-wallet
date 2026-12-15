@@ -13,6 +13,7 @@ import {
   numericSdJwtCredentialSignOptions,
   sdJwtCredentialSignOptions,
 } from "../credentials/signing.js";
+import { applyClaimEdits } from "../fcaf/claim-edits.js";
 import {
   allocateStatusListReference,
   statusListCredentialType,
@@ -182,18 +183,22 @@ export function signingOptionsForCredential(options: {
         statusReference: captureSession.status_reference,
         digestAlgorithm: captureSession.digest_algorithm,
       };
-      if (credential.vct === DEGREE_SD_JWT_VCT) {
-        return degreeSdJwtCredentialSignOptions(signingOptions);
-      }
-      if (credential.vct === NUMERIC_SD_JWT_VCT) {
-        return numericSdJwtCredentialSignOptions(signingOptions);
-      }
-      if (domesticPid) {
-        return domesticPidSdJwtCredentialSignOptions({ ...signingOptions, subject });
-      }
-      return sdJwtCredentialSignOptions({ ...signingOptions, subject });
+      const signOptions = staticSdJwtSignOptions(credential, { ...signingOptions, subject });
+      return captureSession.claim_edits
+        ? applyClaimEdits(signOptions, captureSession.claim_edits)
+        : signOptions;
     }),
   };
+}
+
+function staticSdJwtSignOptions(
+  credential: SupportedCredential,
+  options: Parameters<typeof sdJwtCredentialSignOptions>[0],
+) {
+  if (credential.vct === DEGREE_SD_JWT_VCT) return degreeSdJwtCredentialSignOptions(options);
+  if (credential.vct === NUMERIC_SD_JWT_VCT) return numericSdJwtCredentialSignOptions(options);
+  if (isDomesticPidCredential(credential)) return domesticPidSdJwtCredentialSignOptions(options);
+  return sdJwtCredentialSignOptions(options);
 }
 
 function statusAllocationId(session: SessionCapture, index: number): string {

@@ -13,6 +13,8 @@ import {
   sdJwtDigestAlgorithmOrNull,
 } from "../credentials/digest-algorithm.js";
 import { type CredentialRegistry, credentialRegistry } from "../credentials/registry.js";
+import { parseClaimEdits } from "../fcaf/claim-edits.js";
+import { CREDENTIAL_DEFECTS, credentialMutationOrNull } from "../fcaf/credential-mutation.js";
 import { offerMutationOrNull } from "../fcaf/request-mutation.js";
 import { issuanceResponseScenarioOrNull } from "../fcaf/response-scenario.js";
 import { credoOpenId4VciIssuer } from "../openid4vci/credo-issuer.js";
@@ -24,6 +26,8 @@ import {
 } from "../status-list/reference-fixtures.js";
 import type {
   AppConfig,
+  ClaimEdits,
+  CredentialMutation,
   CredentialOfferMode,
   CredentialOfferScheme,
   EvidenceMode,
@@ -64,6 +68,8 @@ type IssuanceSessionInput = {
   issuanceResponseScenario: SessionCapture["issuance_response_scenario"];
   offerScheme: CredentialOfferScheme;
   offerMutation?: VpRequestMutationEdits;
+  claimEdits?: ClaimEdits;
+  credentialMutation?: CredentialMutation;
   importedDefinition?: AttestbookCredentialDefinition;
 };
 
@@ -104,6 +110,8 @@ type FcafOptions = {
   issuanceResponseScenario: SessionCapture["issuance_response_scenario"];
   offerScheme: CredentialOfferScheme;
   offerMutation?: VpRequestMutationEdits;
+  claimEdits?: ClaimEdits;
+  credentialMutation?: CredentialMutation;
 };
 
 export async function parseIssuanceSessionInput(
@@ -127,7 +135,12 @@ export async function parseIssuanceSessionInput(
   if (!pidOptions.ok) return pidOptions;
   const digest = parseDigestAlgorithm(body, target.value.credential);
   if (!digest.ok) return digest;
-  const fcafOptions = parseFcafOptions(config, body, offerShape.value.credentialOfferMode);
+  const fcafOptions = parseFcafOptions(
+    config,
+    body,
+    offerShape.value.credentialOfferMode,
+    target.value.credential,
+  );
   if (!fcafOptions.ok) return fcafOptions;
   return {
     ok: true,
@@ -352,6 +365,7 @@ function parseFcafOptions(
   config: AppConfig,
   body: JsonRecord,
   credentialOfferMode: CredentialOfferMode,
+  credential: SupportedCredential,
 ): CheckResult<FcafOptions> {
   const evidenceMode =
     EVIDENCE_MODES.find((candidate) => candidate === (body.evidence_mode ?? "redacted")) ?? null;
@@ -406,10 +420,66 @@ function parseFcafOptions(
   if (offerMutation && credentialOfferMode === "credential_offer_uri") {
     return { ok: false, status: 400, body: { error: "offer_mutation_requires_by_value_offer" } };
   }
+  const credentialEdits = parseCredentialEdits(config, body, credential);
+  if (!credentialEdits.ok) return credentialEdits;
   return {
     ok: true,
-    value: { evidenceMode, issuanceResponseScenario, offerScheme, offerMutation },
+    value: {
+      evidenceMode,
+      issuanceResponseScenario,
+      offerScheme,
+      offerMutation,
+      ...credentialEdits.value,
+    },
   };
+}
+
+/**
+ * `claim_edits` changes the SD-JWT VC before Credo-TS signs it and `credential_mutation` breaks it
+ * after. Both are SD-JWT VC only: an mdoc has no `credentials[].credential` string to cut up, and
+ * an imported Attestbook credential's claims are owned by its rulebook.
+ */
+function parseCredentialEdits(
+  config: AppConfig,
+  body: JsonRecord,
+  credential: SupportedCredential,
+): CheckResult<Pick<FcafOptions, "claimEdits" | "credentialMutation">> {
+  const claimEdits = parseClaimEdits(body.claim_edits);
+  if (!claimEdits.ok) {
+    return {
+      ok: false,
+      status: 400,
+      body: { error: "invalid_claim_edits", error_description: claimEdits.description },
+    };
+  }
+  const credentialMutation = credentialMutationOrNull(body.credential_mutation);
+  if (credentialMutation === null) {
+    return {
+      ok: false,
+      status: 400,
+      body: { error: "invalid_credential_mutation", supported_defects: CREDENTIAL_DEFECTS },
+    };
+  }
+  const requested = [
+    ...(claimEdits.value ? ["claim_edits"] : []),
+    ...(credentialMutation ? ["credential_mutation"] : []),
+  ];
+  if (requested.length > 0 && !config.fcaf_scenarios_enabled) {
+    return { ok: false, status: 400, body: { error: `${requested[0]}_not_enabled` } };
+  }
+  if (requested.length > 0 && (credential.format !== "dc+sd-jwt" || credential.attestbook)) {
+    return {
+      ok: false,
+      status: 400,
+      body: {
+        error: "credential_edit_unsupported_for_credential",
+        error_description:
+          "claim_edits and credential_mutation apply only to SD-JWT VC configurations of the static catalogue",
+        unsupported_parameters: requested,
+      },
+    };
+  }
+  return { ok: true, value: { claimEdits: claimEdits.value, credentialMutation } };
 }
 
 export function issuerFromRequest(

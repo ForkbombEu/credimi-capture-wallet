@@ -63,6 +63,8 @@ Identifier. The internal chained OAuth server is not independently federated.
 | `issuance_response_scenario` | HTTP responses the PAR and Credential endpoints deliver; test-only | — |
 | `offer_scheme` | URL scheme of the offer deeplink: `openid-credential-offer://`, `eu-eaa-offer://`, `haip-vci://` | `openid-credential-offer://` |
 | `offer_mutation` | JSON Pointer `set`/`unset` edits to the by-value Credential Offer; test-only | — |
+| `claim_edits` | Edits to the top-level claims of an SD-JWT VC before it is signed; test-only | — |
+| `credential_mutation` | A named defect applied to the SD-JWT VC after it is signed; test-only | — |
 
 It returns `201` with `session_id`, issuer and authorization-server identifiers, the selected flow and configuration, `fixture_id` (PID credentials), `document_number` when supplied, `credential_definition` and `generated_claims` for an imported Attestbook credential, `offer_url`, `deeplink`, and `status: "created"`. A configuration belonging to another issuer is rejected. Select `eu-pid-jwt-key-attestation` to offer only the SD-JWT VC or mdoc PID with `proof_types_supported` restricted to `jwt` and `key_attestations_required: {}`, as needed for the FCAF JWT-with-key-attestation cases.
 
@@ -359,6 +361,46 @@ has accepted the proof.
 | Default by-value `deeplink` and `GET /sessions/{sessionId}/offer`; the session's later requests | `WS_AP_MS_ProtocolMessages_033a` |
 | `offer_mutation` `{"unset":["/credential_configuration_ids"]}`, `raw.credential_offer_delivered`; the absence of later requests | `WS_AP_MS_ProtocolMessages_033c_UF` |
 | `offer_mutation` `{"unset":["/credential_issuer"]}` engaged from `/ui/sessions/{sessionId}/engage`; `unattributed_requests` of `GET /sessions/{sessionId}/requests` | `WS_AP_MS_ProtocolMessages_033b_UF` |
+
+#### Credential claim edits and mutations
+
+Both options apply to SD-JWT VC configurations of the static catalogue only, are refused with
+`claim_edits_not_enabled` / `credential_mutation_not_enabled` unless the deployment sets
+`FCAF_SCENARIOS_ENABLED`, and are refused with `credential_edit_unsupported_for_credential` for an
+mdoc or an imported Attestbook credential. An unknown member or value is a `400`
+(`invalid_claim_edits`, `invalid_credential_mutation`), so a test cannot pass against an untouched
+credential. The applied option is returned by `GET /sessions/{sessionId}` as `claim_edits` and
+`credential_mutation`.
+
+`claim_edits` changes the credential before Credo-TS signs it, which therefore stays validly signed:
+
+| Member | Effect |
+| --- | --- |
+| `set` | `[{name, value, sd?}]`: writes a top-level claim, adding it or replacing the fixture's value. A new claim is issuer-signed in clear unless `sd` is `true`; an existing claim keeps its disclosure status unless `sd` is given. |
+| `omit` | Top-level claim names removed. |
+| `selective_disclosure` | `false` issues no `_sd`, no `_sd_alg` and no Disclosures. |
+
+Credo-TS 0.8 constrains this: `iss`, `cnf`, `iat` and the advertised `vct` cannot be set or omitted, and
+`iss`, `nbf`, `exp`, `cnf`, `vct`, `vct#integrity` and `status` cannot be made selectively disclosable.
+Those edits are refused with the reason in `error_description`. `sub` and `iat` can be Disclosures.
+
+`credential_mutation` is `{"defect": <name>}` and breaks every credential of a successful Credential
+Response as a string edit after signing, before any response encryption:
+
+| `defect` | Delivered credential |
+| --- | --- |
+| `omit_trailing_tilde` | the final `~` removed |
+| `drop_signature` | issuer-signed JWT of two segments: header and payload |
+| `drop_header` | issuer-signed JWT of two segments: payload and signature |
+| `alg_none` | `alg: none` and an empty signature |
+| `corrupt_signature` | one signature character changed |
+| `orphan_disclosure` | an extra well-formed Disclosure whose digest is in no `_sd` |
+| `drop_disclosure` | the first Disclosure removed, its digest left in `_sd` |
+
+Each application adds a `credential_mutation_applied` event with `defect`, `request_id`,
+`credentials_mutated`, and the `original` and `delivered` responses (redacted per `evidence_mode`).
+`credentials_mutated` is `0` when the defect had nothing to act on, for example `drop_disclosure` on a
+credential without Disclosures, or when the response was not a success: assert that it is at least `1`.
 
 #### Issuer response scenarios
 

@@ -369,6 +369,10 @@ export interface SessionCapture {
    * test-controlled. Credo-TS still handles the request; only what the Wallet receives changes.
    */
   issuance_response_scenario?: IssuanceResponseScenario;
+  /** Present when the issued SD-JWT VC's claims were deliberately edited before signing. */
+  claim_edits?: ClaimEdits;
+  /** Present when the issued SD-JWT VC was deliberately broken after signing. */
+  credential_mutation?: CredentialMutation;
   /** Scheme of the delivered offer deeplink. Absent means `openid-credential-offer://`. */
   offer_scheme?: CredentialOfferScheme;
   /**
@@ -625,6 +629,36 @@ export interface IssuanceEndpointResponseScenario extends VpResponseScenario {
 export interface IssuanceResponseScenario {
   par?: IssuanceEndpointResponseScenario;
   credential?: IssuanceEndpointResponseScenario;
+}
+
+export type CredentialDefect =
+  | "omit_trailing_tilde"
+  | "drop_signature"
+  | "drop_header"
+  | "alg_none"
+  | "corrupt_signature"
+  | "orphan_disclosure"
+  | "drop_disclosure";
+
+/** Test-only defect applied to the SD-JWT VCs of a Credential Response after Credo-TS signed them. */
+export interface CredentialMutation {
+  defect: CredentialDefect;
+}
+
+/** One top-level claim written into the payload of an issued SD-JWT VC before it is signed. */
+export interface ClaimSetEdit {
+  name: string;
+  value: unknown;
+  /** Selectively disclosable when true, issuer-signed in clear when false, unchanged when absent. */
+  sd?: boolean;
+}
+
+/** Test-only edits to the top-level claims of an SD-JWT VC, applied before Credo-TS signs it. */
+export interface ClaimEdits {
+  set?: ClaimSetEdit[];
+  omit?: string[];
+  /** `false` issues the credential with no disclosure frame: no `_sd`, no Disclosures. */
+  selective_disclosure?: false;
 }
 
 type VpDcApiProtocol = "openid4vp-v1-signed" | "openid4vp-v1-multisigned" | "openid4vp-v1-unsigned";

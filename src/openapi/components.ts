@@ -226,6 +226,68 @@ export function components(issuerIds: readonly string[], federationEnabled = fal
           offer_mutation: {
             $ref: "#/components/schemas/CredentialOfferMutation",
           },
+          claim_edits: { $ref: "#/components/schemas/ClaimEdits" },
+          credential_mutation: { $ref: "#/components/schemas/CredentialMutation" },
+        },
+      },
+      ClaimEdits: {
+        type: "object",
+        minProperties: 1,
+        additionalProperties: false,
+        description:
+          "Test-only, refused with claim_edits_not_enabled unless the deployment sets FCAF_SCENARIOS_ENABLED, with invalid_claim_edits (and an error_description) when malformed or not signable by Credo-TS, and with credential_edit_unsupported_for_credential for an mdoc or an imported Attestbook credential. Edits the top-level claims of the SD-JWT VC before Credo-TS signs it, so the credential stays validly signed. Credo-TS refuses to issue without iss, cnf, iat and the advertised vct, to put iss, nbf, exp, cnf, vct, vct#integrity or status in a Disclosure, and to sign a changed vct, so those edits are refused up front instead of failing at issuance. An edited claim loses any nested disclosure frame.",
+        properties: {
+          set: {
+            type: "array",
+            minItems: 1,
+            description:
+              "Writes a top-level claim, adding it or replacing the fixture's value. A new claim is issuer-signed in clear unless sd is true; an existing claim keeps its disclosure status unless sd is given.",
+            items: {
+              type: "object",
+              required: ["name", "value"],
+              additionalProperties: false,
+              properties: {
+                name: { type: "string", minLength: 1 },
+                value: { description: "Any JSON value, including null." },
+                sd: { type: "boolean" },
+              },
+            },
+          },
+          omit: {
+            type: "array",
+            minItems: 1,
+            items: { type: "string", minLength: 1 },
+            description: "Top-level claims removed from the credential.",
+          },
+          selective_disclosure: {
+            type: "boolean",
+            const: false,
+            description:
+              "Issues the credential with no disclosure frame: no _sd, no _sd_alg and no Disclosures.",
+          },
+        },
+      },
+      CredentialMutation: {
+        type: "object",
+        required: ["defect"],
+        additionalProperties: false,
+        description:
+          "Test-only, refused with credential_mutation_not_enabled unless the deployment sets FCAF_SCENARIOS_ENABLED, with invalid_credential_mutation (and the supported defects) when malformed, and with credential_edit_unsupported_for_credential for an mdoc or an imported Attestbook credential. Breaks every SD-JWT VC of a successful Credential Response as a string edit after Credo-TS signed it, before any response encryption. Each application is logged as a credential_mutation_applied event with credentials_mutated, the number of credentials actually changed; a defect with nothing to act on leaves the credential as issued and reports 0.",
+        properties: {
+          defect: {
+            type: "string",
+            enum: [
+              "omit_trailing_tilde",
+              "drop_signature",
+              "drop_header",
+              "alg_none",
+              "corrupt_signature",
+              "orphan_disclosure",
+              "drop_disclosure",
+            ],
+            description:
+              "omit_trailing_tilde removes the final ~. drop_signature leaves the issuer-signed JWT with header and payload only. drop_header leaves it with payload and signature only. alg_none sets alg to none and empties the signature. corrupt_signature changes one signature character. orphan_disclosure appends a well-formed Disclosure whose digest is in no _sd array. drop_disclosure removes the first Disclosure, leaving its digest in _sd.",
+          },
         },
       },
       IssuanceResponseScenario: {
@@ -367,6 +429,8 @@ export function components(issuerIds: readonly string[], federationEnabled = fal
               "Present only when a scheme other than openid-credential-offer:// was selected.",
           },
           offer_mutation: { $ref: "#/components/schemas/CredentialOfferMutation" },
+          claim_edits: { $ref: "#/components/schemas/ClaimEdits" },
+          credential_mutation: { $ref: "#/components/schemas/CredentialMutation" },
           initiated_by: {
             type: "string",
             const: "wallet",

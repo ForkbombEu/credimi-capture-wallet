@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { resolvedIssuerConfigurationById } from "../configurations/registry.js";
 import type { ResolvedIssuerConfiguration } from "../configurations/types.js";
+import { mutateCredentialResponseBody } from "../fcaf/credential-mutation.js";
 import { unsetJsonPointer } from "../fcaf/json-pointer.js";
 import { credoOpenId4VciIssuer } from "../openid4vci/credo-issuer.js";
 import {
@@ -12,6 +13,7 @@ import {
 import type { CaptureStore } from "../state.js";
 import type {
   AppConfig,
+  CredentialMutation,
   IssuanceEndpointResponseScenario,
   IssuanceResponseScenario,
   JsonRecord,
@@ -77,8 +79,9 @@ export class ServerContext {
   }
 
   // A session's issuance_response_scenario replaces what the Wallet receives from its PAR or
-  // Credential endpoint. Credo-TS has already produced the real response, which is recorded next to
-  // the delivered one, redacted for the session's evidence mode.
+  // Credential endpoint, and its credential_mutation breaks the SD-JWT VCs in the Credential
+  // Response. Credo-TS has already produced the real response, which is recorded next to the
+  // delivered one, redacted for the session's evidence mode.
   applyIssuanceResponseScenario(
     req: Request,
     res: Response,
@@ -87,21 +90,34 @@ export class ServerContext {
     const capture = this.oid4vciCaptures.get(req);
     const session = capture?.session_id ? this.store.getSession(capture.session_id) : undefined;
     const scenario = session?.issuance_response_scenario?.[endpoint];
-    if (!capture || !session || !scenario) return;
+    const mutation = endpoint === "credential" ? session?.credential_mutation : undefined;
+    if (!capture || !session || (!scenario && !mutation)) return;
     const mode = session.evidence_mode ?? "redacted";
     const evidence = (response: ScenarioHttpResponse): JsonRecord => ({
       status: response.status,
       content_type: response.content_type,
       body: responseBodyEvidence(Buffer.from(response.body), response.content_type, mode),
     });
-    interceptIssuanceResponse(res, scenario, (original, delivered) => {
-      this.store.addEvent(session, "issuance_response_scenario_applied", {
-        endpoint,
-        request_id: capture.id,
-        scenario: { ...scenario },
-        original: evidence(original),
-        delivered: evidence(delivered),
-      });
+    interceptIssuanceResponse(res, scenario, mutation, (original, delivered, mutated) => {
+      if (mutation) {
+        this.store.addEvent(session, "credential_mutation_applied", {
+          endpoint,
+          request_id: capture.id,
+          defect: mutation.defect,
+          credentials_mutated: mutated,
+          original: evidence(original),
+          delivered: evidence(delivered),
+        });
+      }
+      if (scenario) {
+        this.store.addEvent(session, "issuance_response_scenario_applied", {
+          endpoint,
+          request_id: capture.id,
+          scenario: { ...scenario },
+          original: evidence(original),
+          delivered: evidence(delivered),
+        });
+      }
     });
   }
 }
@@ -116,15 +132,21 @@ interface ScenarioHttpResponse {
 }
 
 /**
- * The single HTTP boundary for an `issuance_response_scenario`. The response Credo-TS produced is
- * replaced once, as it is sent, so Credo's own state and the session's checks keep the real
- * outcome. `body` replaces the body exactly; otherwise `extra_parameters` are merged into the JSON
- * body and `omit_parameters` then removed from it.
+ * The single HTTP boundary for an `issuance_response_scenario` and a `credential_mutation`. The
+ * response Credo-TS produced is replaced once, as it is sent, so Credo's own state and the
+ * session's checks keep the real outcome. A mutation breaks the credentials of a successful
+ * response first; then `body` replaces the body exactly, otherwise `extra_parameters` are merged
+ * into the JSON body and `omit_parameters` removed from it.
  */
 function interceptIssuanceResponse(
   res: Response,
-  scenario: IssuanceEndpointResponseScenario,
-  onApplied: (original: ScenarioHttpResponse, delivered: ScenarioHttpResponse) => void,
+  scenario: IssuanceEndpointResponseScenario | undefined,
+  mutation: CredentialMutation | undefined,
+  onApplied: (
+    original: ScenarioHttpResponse,
+    delivered: ScenarioHttpResponse,
+    credentialsMutated: number,
+  ) => void,
 ): void {
   const send = res.send;
   res.send = function (this: Response, responseBody?: unknown) {
@@ -139,14 +161,20 @@ function interceptIssuanceResponse(
             ? responseBody.toString("utf8")
             : (JSON.stringify(responseBody) ?? ""),
     };
-    const body = scenario.body ?? scenarioJsonBody(original.body, scenario);
-    if (scenario.status !== undefined) res.status(scenario.status);
-    if (scenario.content_type !== undefined) res.type(scenario.content_type);
-    onApplied(original, {
-      status: res.statusCode,
-      content_type: res.get("Content-Type") ?? null,
-      body,
-    });
+    const mutated =
+      mutation && res.statusCode >= 200 && res.statusCode < 300
+        ? mutateCredentialResponseBody(original.body, mutation.defect)
+        : { body: original.body, mutated: 0 };
+    const body = scenario
+      ? (scenario.body ?? scenarioJsonBody(mutated.body, scenario))
+      : mutated.body;
+    if (scenario?.status !== undefined) res.status(scenario.status);
+    if (scenario?.content_type !== undefined) res.type(scenario.content_type);
+    onApplied(
+      original,
+      { status: res.statusCode, content_type: res.get("Content-Type") ?? null, body },
+      mutated.mutated,
+    );
     return send.call(this, body);
   } as Response["send"];
 }
