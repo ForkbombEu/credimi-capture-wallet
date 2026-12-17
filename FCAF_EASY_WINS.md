@@ -146,10 +146,50 @@ Probed on 2026-12-15 against `https://test-issuer-verifier.credimi.io`, with a b
 |---|---:|---|
 | K4 credentials without holder binding | 4 | Service side done for SD-JWT VC (`claim_edits: {"omit": ["cnf"]}`, and an unbound presentation is verified when the DCQL says `require_cryptographic_holder_binding: false`). Open: whether the Wallet accepts a credential without `cnf` from a configuration that advertises `jwk` binding. |
 | K7 mock ETSI Trusted Lists | 7 | Needs XAdES-signed TS 119 612 documents. Credo-TS has no such capability, so `AGENTS.md` requires user approval before any other library. |
-| K12 COSE/CWT status token | 3 | New token format. |
-| K13 SD-JWT JSON serialization | 1 | New issuance and verification format. |
+| K12 COSE/CWT Referenced Token | 3 | Credo can sign the status list, not issue the referencing CWT credential. Needs a credential profile. |
+| K13 SD-JWT JSON serialization | 1 | Presentation only. Credo rejects JSON objects in `dc+sd-jwt` responses. |
 | K14 `ldp_vc` | 1 | New credential format. |
 | K5 `MainInteraction__024` (unparseable value) | 1 | Case semantics unclear; needs a decision on what "cannot parse" means for the reference Wallet. |
+
+### K12: distinguish the two tokens
+
+`CredentialFormats__032` and `Metadata__101` require the Wallet to accept a **Referenced Token**;
+`Metadata__102` requires rejection when the same token lacks the status claim. These are not tests
+of the format of the downloaded list alone. [Token Status List §5.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-status-list-22#section-5.2)
+and [§6.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-status-list-22#section-6.3) distinguish:
+
+- **Status List Token** at the referenced URI: `application/statuslist+cwt`, claim `65533`.
+  With Capture's test issuer, Credo's `TokenStatusListService` signed and re-signed an ES256 CWT.
+  Decoding both with `StatusListCwt` gave labels `2`, `6`, `65533`. The status at index 7 changed
+  from 0 to 1 while index 8 stayed 0. This does not test the external status-list service.
+- **Referenced Token** stored by the Wallet: a CWT with `65535: {"status_list": {"idx": …, "uri": …}}`.
+  The pinned Credo OpenID4VCI issuer has no generic CWT credential format. An mdoc's MSO text key
+  `status` is not CWT label `65535`. Adding `65535` to the downloaded list would test the wrong token.
+
+Before implementing, identify a Wallet-supported issuance profile (format identifier, credential
+encoding and holder binding). [OpenID4VCI Appendix A](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html#appendix-A)
+allows additional profiles but does not define one for generic CWTs. If needed, the installed
+`@owf/cose` could encode the referenced CWT with Credo retaining key management and signing.
+That would require approval and would not by itself solve delivery to the Wallet.
+
+### K13: test the presentation, not a new issuance format
+
+`CredentialFormats__048` applies when the Wallet supports JSON serialization and the credential
+profile requires it. [HAIP §6.1](https://openid.net/specs/openid4vc-high-assurance-interoperability-profile-1_0.html#section-6.1)
+makes JSON optional. Keep the issued `dc+sd-jwt` credential a string as required by
+[OpenID4VCI A.3.4](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html#appendix-A.3.4).
+
+With holder-bound presentations and fresh sessions, both `direct_post` and encrypted
+`direct_post.jwt` returned 200 for compact SD-JWT+KB. Both returned 400 `invalid_presentation`
+for flattened and single-signature general JSON. Credo's `OpenId4VpVerifierService` requires a
+string before it calls `fromCompact`. Converting the outer `vp_token` to JSON does not change this.
+
+Prefer support in Credo after decryption, before SD-JWT verification. The installed `@sd-jwt/core`
+has `FlattenJSON` and `GeneralJSON` converters, but using them for VP would require separate
+approval. [RFC 9901 §8](https://www.rfc-editor.org/rfc/rfc9901.html#section-8) uses the compact
+representation for `sd_hash`. Preserve the original JSON evidence, signed segments and disclosure
+order; never silently discard additional signatures or trust unprotected key material. Keep Credo's
+signature, holder binding, nonce, audience and DCQL checks for both response modes.
 
 ## Suggested order from here
 
