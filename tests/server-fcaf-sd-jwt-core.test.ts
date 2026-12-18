@@ -19,14 +19,26 @@ const { config, conformingIssuerConfig } = suite;
 const scenarioConfig = { ...config, fcaf_scenarios_enabled: true };
 const issue = issuer(config, suite);
 
-/** The issuer-signed JWT verifies with the issuer key, and every Disclosure is in `_sd`. */
+const hasher = (data: string | ArrayBuffer, alg: string) =>
+  createHash(alg.replace("-", ""))
+    .update(typeof data === "string" ? data : Buffer.from(data))
+    .digest();
+
+/**
+ * The issuer-signed JWT verifies with the issuer key, and every Disclosure is referenced by a digest
+ * in the payload or, for nested ones, in another Disclosure. Returns the unpacked credential.
+ */
 async function expectValidlySigned(compact: string) {
-  const { jwt, payload, digests, header } = parts(compact);
+  const { jwt, digests, header } = parts(compact);
   const key = await importJWK(loadIssuerPublicJwk(conformingIssuerConfig) as never, "ES256");
   await expect(compactVerify(jwt, key)).resolves.toBeDefined();
   expect(header).toMatchObject({ alg: "ES256", typ: "dc+sd-jwt" });
   expect(header?.x5c).toEqual(expect.any(Array));
-  for (const digest of digests) expect(payload?._sd).toContain(digest);
+  const decoded = await new SDJwtInstance({ hasher }).decode(compact);
+  if (!decoded.jwt?.payload) throw new Error("Missing issuer payload");
+  const result = await unpack(decoded.jwt.payload, decoded.disclosures ?? [], hasher);
+  expect(new Set(Object.values(result.disclosureKeymap))).toEqual(new Set(digests));
+  return result;
 }
 
 describe("FCAF claim edits Credo-TS cannot sign", () => {
@@ -197,13 +209,7 @@ describe("FCAF default metadata credential", () => {
       status_list_enabled: true,
       type_metadata: { documents: { primary: { body: { vct: "{{url:primary}}" } } } },
     });
-    const hasher = (data: string | ArrayBuffer, alg: string) =>
-      createHash(alg.replace("-", ""))
-        .update(typeof data === "string" ? data : Buffer.from(data))
-        .digest();
-    const decoded = await new SDJwtInstance({ hasher }).decode(String(credential?.credential));
-    if (!decoded.jwt?.payload) throw new Error("Missing issuer payload");
-    const result = await unpack(decoded.jwt.payload, decoded.disclosures ?? [], hasher);
+    const result = await expectValidlySigned(String(credential?.credential));
     expect(result.unpackedObj).toMatchObject({
       attribute_A: 42,
       attribute_B: "example",
@@ -248,13 +254,7 @@ describe("FCAF default metadata credential", () => {
         set: [{ name: "attribute_F", value: { first: "changed" } }],
       },
     });
-    const hasher = (data: string | ArrayBuffer, alg: string) =>
-      createHash(alg.replace("-", ""))
-        .update(typeof data === "string" ? data : Buffer.from(data))
-        .digest();
-    const decoded = await new SDJwtInstance({ hasher }).decode(String(credential?.credential));
-    if (!decoded.jwt?.payload) throw new Error("Missing issuer payload");
-    const result = await unpack(decoded.jwt.payload, decoded.disclosures ?? [], hasher);
+    const result = await expectValidlySigned(String(credential?.credential));
 
     expect(result.unpackedObj).not.toHaveProperty("attribute_A");
     expect(result.unpackedObj).toMatchObject({
@@ -269,11 +269,6 @@ describe("FCAF default metadata credential", () => {
     );
     expect(paths.filter((path) => path.startsWith("attribute_F."))).toEqual([]);
     expect(paths).not.toContain("attribute_A");
-    // expectValidlySigned assumes top-level Disclosures only; unpack above already resolved the nested ones.
-    const key = await importJWK(loadIssuerPublicJwk(conformingIssuerConfig) as never, "ES256");
-    await expect(
-      compactVerify(parts(String(credential?.credential)).jwt, key),
-    ).resolves.toBeDefined();
     expect(capture.events.find((event) => event.type === "credential_resigned")).toBeDefined();
   });
 });
