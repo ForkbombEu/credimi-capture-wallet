@@ -917,7 +917,10 @@ The session record additionally exposes `raw.authorization_request_jwt`, the exa
 constructed by Capture while verifying it. For `direct_post.jwt` and `dc_api.jwt`, it contains the
 decrypted Authorization Response JWE payload, including either `vp_token` or the Wallet's `error`,
 `error_description`, and `state`, even when verification fails. It is absent only when the response
-cannot be decrypted, including an intentionally `allow_undecryptable_response` session. For plain
+cannot be decrypted, including an intentionally `allow_undecryptable_response` session, or when the
+decrypted plaintext is not a JSON object. OpenID4VP 1.0 Section 8.3 requires an unsigned, encrypted
+JWT, so a signed JWT or other non-object plaintext is not decoded: it is kept verbatim in
+`raw.presentation_response_decrypted_raw`, and `checks.errors` names the violation. For plain
 `direct_post` and `dc_api`, it contains the normalized posted Authorization Response when available;
 `raw.presentation_response` preserves the unmodified form or JSON members. `checks.vp_token_format_valid`
 and `vp_presentation_response_received.detail.vp_token_observed` describe whether that wallet

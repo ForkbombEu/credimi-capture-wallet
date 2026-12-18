@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
 import { X509Certificate } from "@credo-ts/core";
-import { type JWK, compactVerify, decodeJwt, decodeProtectedHeader, importJWK } from "jose";
+import {
+  type JWK,
+  SignJWT,
+  compactVerify,
+  decodeJwt,
+  decodeProtectedHeader,
+  generateKeyPair,
+  importJWK,
+} from "jose";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { PID_SD_JWT_VCT } from "../src/credentials/definitions.js";
@@ -428,6 +436,45 @@ describe("capture issuer server", () => {
 
     expect(response.status).toBe(400);
     expect(response.body).toMatchObject({ error: "invalid_presentation" });
+  });
+
+  it("reports and retains a signed JWT inside the encrypted response (OpenID4VP 1.0 Section 8.3)", async () => {
+    const app = createApp(config);
+    const session = await postJson<VpSessionCreateResponse>(app, "/openid4vp/sessions", {
+      presentation_request: { dcql_query: dcqlForClaims(["family_name"]) },
+    });
+    const presentation = await sdJwtPresentation({
+      credential: await pidSdJwtCredential(),
+      authorizationRequest: session.authorization_request,
+      disclosedClaims: ["family_name"],
+    });
+    const { privateKey } = await generateKeyPair("ES256");
+    const signedResponse = await new SignJWT({
+      state: session.authorization_request.state,
+      vp_token: { query_0: [presentation] },
+    })
+      .setProtectedHeader({ alg: "ES256", kid: "wallet-key" })
+      .sign(privateKey);
+
+    const response = await request(app)
+      .post(`/openid4vp/sessions/${session.session_id}/response`)
+      .send({
+        response: await encryptedAuthorizationResponse(
+          session.authorization_request,
+          signedResponse,
+        ),
+      });
+
+    expect(response.status, response.text).toBe(400);
+    const capture = await getJson<VpSessionResponse>(
+      app,
+      `/openid4vp/sessions/${session.session_id}`,
+    );
+    expect(capture.status).toBe("presentation_invalid");
+    expect(capture.checks.vp_token_format_valid).toBe(false);
+    expect(capture.checks.errors[0]).toContain("OpenID4VP Section 8.3");
+    expect(capture.raw?.presentation_response_decrypted_raw).toBe(signedResponse);
+    expect(capture.raw?.presentation_response_decrypted).toBeUndefined();
   });
 
   it("retains an encrypted VP token after Credo rejects its DCQL match", async () => {

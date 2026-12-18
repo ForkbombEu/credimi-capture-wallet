@@ -19,7 +19,6 @@ import {
 import type { TrustedIssuerX509 } from "@credo-ts/core";
 import { OpenId4VcModule, getOid4vcDecryptJweCallback } from "@credo-ts/openid4vc";
 import express from "express";
-import { decodeJwt } from "jose";
 import {
   verifierCertificatePath,
   verifierDidPrivateJwkPath,
@@ -114,15 +113,18 @@ export interface CredoVpVerification {
   /** Null when the request sent no transaction data, or the format's binding is not checked. */
   transaction_data_verified: boolean | null;
   authorization_response?: JsonRecord;
-  /** Exact UTF-8 plaintext of an encrypted Authorization Response, before JSON/JWT decoding. */
+  /** Exact UTF-8 plaintext of an encrypted Authorization Response, before JSON decoding. */
   authorization_response_raw?: string;
   decoded_presentations?: DecodedPresentations;
   errors: string[];
 }
 
 type WalletAuthorizationResponse = {
-  response: JsonRecord;
+  /** Absent when the decrypted plaintext is not a JSON object. */
+  response?: JsonRecord;
   raw?: string;
+  /** Wallet-side violation of the encrypted response format, kept apart from Credo's errors. */
+  error?: string;
 };
 
 const verifierPromises = new Map<string, Promise<CredoOpenId4VpVerifier>>();
@@ -506,6 +508,8 @@ export class CredoOpenId4VpVerifier {
       );
       const authorizationResponse = walletAuthorizationResponse?.response;
       const message = credoErrorMessage(error, verificationSession.errorMessage);
+      // Only the failure path can see a malformed plaintext: Credo rejects any JARM type but Encrypted.
+      const formatError = walletAuthorizationResponse?.error;
       return {
         valid: false,
         vp_token_format_valid: authorizationResponse?.vp_token !== undefined,
@@ -517,7 +521,7 @@ export class CredoOpenId4VpVerifier {
         transaction_data_verified: message.includes("invalid_transaction_data") ? false : null,
         authorization_response: authorizationResponse,
         authorization_response_raw: walletAuthorizationResponse?.raw,
-        errors: [message],
+        errors: formatError === undefined ? [message] : [formatError, message],
       };
     }
   }
@@ -557,14 +561,10 @@ export class CredoOpenId4VpVerifier {
         jwk: encryptionJwk as never,
       })) as { decrypted: boolean; payload?: string };
       if (!decrypted.decrypted || typeof decrypted.payload !== "string") return undefined;
-      const authorizationResponse = walletAuthorizationResponsePayload(decrypted.payload);
-      const normalizedResponse = normalizeAuthorizationResponse(authorizationResponse);
-      return normalizedResponse === undefined
-        ? undefined
-        : {
-            response: normalizedResponse,
-            raw: decrypted.payload,
-          };
+      const authorizationResponse = normalizeAuthorizationResponse(jsonObject(decrypted.payload));
+      return authorizationResponse === undefined
+        ? { raw: decrypted.payload, error: NON_JSON_ENCRYPTED_RESPONSE_ERROR }
+        : { response: authorizationResponse, raw: decrypted.payload };
     } catch {
       return undefined;
     }
@@ -802,13 +802,12 @@ function verifierEncryptionJwk(authorizationRequestPayload: unknown): JsonRecord
   return keys.map(asRecord).find((key) => key?.use === "enc") ?? undefined;
 }
 
-function walletAuthorizationResponsePayload(payload: string): JsonRecord | undefined {
+const NON_JSON_ENCRYPTED_RESPONSE_ERROR =
+  "OpenID4VP Section 8.3 requires the decrypted Authorization Response to be a JSON object of response parameters (an unsigned, encrypted JWT); the JWE plaintext is not a JSON object, for example a signed JWT";
+
+function jsonObject(payload: string): JsonRecord | undefined {
   try {
-    // A compact JWS is base64url segments and can never contain "{"; dots may appear inside JSON values.
-    const response = payload.trimStart().startsWith("{")
-      ? JSON.parse(payload)
-      : (decodeJwt(payload) as unknown);
-    return asRecord(response) ?? undefined;
+    return asRecord(JSON.parse(payload)) ?? undefined;
   } catch {
     return undefined;
   }

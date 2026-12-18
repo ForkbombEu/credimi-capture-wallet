@@ -71,13 +71,15 @@ export async function sdJwtPresentation(options: {
 
 export async function encryptedAuthorizationResponse(
   authorizationRequest: JsonRecord,
-  payload: JsonRecord,
+  /** A string is encrypted verbatim, for plaintexts that are not a JSON object. */
+  payload: JsonRecord | string,
   enc = "A256GCM",
 ): Promise<string> {
   const clientMetadata = authorizationRequest.client_metadata as JsonRecord;
   const jwks = clientMetadata.jwks as { keys: JsonRecord[] };
   const publicJwk = jwks.keys[0] as unknown as JWK;
-  return new CompactEncrypt(Buffer.from(JSON.stringify(payload), "utf8"))
+  const plaintext = typeof payload === "string" ? payload : JSON.stringify(payload);
+  return new CompactEncrypt(Buffer.from(plaintext, "utf8"))
     .setProtectedHeader({
       alg: "ECDH-ES",
       enc,
