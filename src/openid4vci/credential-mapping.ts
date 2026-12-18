@@ -186,7 +186,31 @@ export function signingOptionsForCredential(options: {
         statusReference: captureSession.status_reference,
         digestAlgorithm: captureSession.digest_algorithm,
       };
-      const signOptions = staticSdJwtSignOptions(credential, { ...signingOptions, subject });
+      let signOptions = staticSdJwtSignOptions(credential, { ...signingOptions, subject });
+      if (captureSession.fixture_id === "fcaf_metadata_e") {
+        signOptions = {
+          ...signOptions,
+          payload: {
+            ...signOptions.payload,
+            attribute_A: 42,
+            attribute_B: "example",
+            attribute_C: "2000-01-01",
+            attribute_E: ["one", "two"],
+            attribute_F: { first: "one", second: "two" },
+          },
+          disclosureFrame: {
+            ...signOptions.disclosureFrame,
+            _sd: [
+              ...(signOptions.disclosureFrame?._sd ?? []),
+              "attribute_A",
+              "attribute_B",
+              "attribute_C",
+            ],
+            attribute_E: { _sd: [0, 1] },
+            attribute_F: { _sd: ["first", "second"] },
+          } as unknown as typeof signOptions.disclosureFrame,
+        };
+      }
       // Edits Credo-TS cannot sign are applied after it signed the unedited credential.
       const planned = plannedClaimEdits(captureSession);
       return planned?.signer === "credo"

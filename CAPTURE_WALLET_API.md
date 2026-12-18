@@ -396,7 +396,8 @@ configuration advertises, `iss` and `cnf` edits, and `iss`, `nbf`, `exp`, `cnf`,
 and `status` in a Disclosure. An edit that needs any of those is signed with `@sd-jwt/core` instead
 (approved for this purpose only): the credential Credo-TS signed is re-issued with the same issuer
 key, header and holder binding, and a `credential_resigned` event records it. That path
-keeps only top-level Disclosures and is refused for the degree credential. Everything else, including
+preserves nested Disclosures of unedited claims; for the degree credential it requires the
+`fcaf_metadata_e` fixture. Everything else, including
 `sub` and `iat` as Disclosures, is signed by Credo-TS.
 
 `credential_mutation` is `{"defect": <name>}` and breaks every credential of a successful Credential
@@ -517,10 +518,17 @@ first: if the Wallet rejects it, a rejection of another variant says nothing abo
 
 #### Type Metadata
 
+For FCAF's logical `default_credential_E`, set `fixture_id: "fcaf_metadata_e"` and
+`status_list_enabled: true` on a degree SD-JWT session with `FCAF_SCENARIOS_ENABLED`. It adds
+`attribute_A` (42), `attribute_B` ("example"), `attribute_C` ("2000-01-01"), `attribute_E`
+(two strings), and `attribute_F` (two string properties). A, B and C, each E element, and each
+F property are selectively disclosable; E and F themselves are not.
+
 `type_metadata` makes the issued SD-JWT VC point at SD-JWT VC Type Metadata that this service serves
 under the test's control, for the Wallet's metadata, caching, `extends`, integrity and rendering cases.
 It follows the rules of [`claim_edits`](#credential-claim-edits-and-mutations) (test-only, SD-JWT VC,
-`400` with `invalid_type_metadata` for anything malformed) and is also refused for the degree credential.
+`400` with `invalid_type_metadata` for anything malformed); the degree credential accepts it only with
+the `fcaf_metadata_e` fixture.
 
 ```json
 {

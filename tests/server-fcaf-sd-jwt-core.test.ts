@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { SDJwtInstance, unpack } from "@sd-jwt/core";
 import type { Express } from "express";
 import { compactVerify, importJWK } from "jose";
 import request from "supertest";
@@ -142,6 +143,88 @@ describe("FCAF claim edits Credo-TS cannot sign", () => {
 
     expect(response.status).toBe(400);
     expect(response.body).toMatchObject({ error: "credential_edit_unsupported_for_credential" });
+  });
+});
+
+describe("FCAF default metadata credential", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("requires an enabled SD-JWT degree credential and a status list", async () => {
+    const body = {
+      fixture_id: "fcaf_metadata_e",
+      credential_configuration_id: "urn:credimi:degree:1.sd-jwt.key-attestation-required",
+    };
+    const disabled = await request(createApp(config)).post("/sessions").send(body);
+    expect(disabled.body.error).toBe("fcaf_fixture_not_enabled");
+    const noStatus = await request(createApp(scenarioConfig)).post("/sessions").send(body);
+    expect(noStatus.body.error).toBe("fcaf_fixture_requires_status_list");
+    const mdoc = await request(createApp(scenarioConfig))
+      .post("/sessions")
+      .send({
+        ...body,
+        status_list_enabled: true,
+        credential_configuration_id: "urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required",
+      });
+    expect(mdoc.body.error).toBe("fcaf_fixture_requires_degree_sd_jwt");
+    for (const extra of [
+      { signing_chain: "valid" },
+      { jwt_vc_issuer_metadata: {} },
+      { claim_edits: { omit: ["vct"] } },
+      { signing_chain: "valid", type_metadata: { documents: { primary: { body: {} } } } },
+      { jwt_vc_issuer_metadata: {}, type_metadata: { documents: { primary: { body: {} } } } },
+    ]) {
+      const response = await request(createApp(scenarioConfig))
+        .post("/sessions")
+        .send({ ...body, status_list_enabled: true, ...extra });
+      expect(response.body.error).toBe("credential_edit_unsupported_for_credential");
+    }
+  });
+
+  it("preserves the default credential's nested disclosures when Type Metadata re-signs it", async () => {
+    const originalFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+      String(input).endsWith("/token_status_list/take")
+        ? new Response(
+            JSON.stringify({ status_list: { uri: "https://status.example.test/list/1", idx: 3 } }),
+            { headers: { "content-type": "application/json" } },
+          )
+        : originalFetch(input, init),
+    );
+    const { credential, capture } = await issue(createApp(scenarioConfig), {
+      fixture_id: "fcaf_metadata_e",
+      credential_configuration_id: "urn:credimi:degree:1.sd-jwt.key-attestation-required",
+      status_list_enabled: true,
+      type_metadata: { documents: { primary: { body: { vct: "{{url:primary}}" } } } },
+    });
+    const hasher = (data: string | ArrayBuffer, alg: string) =>
+      createHash(alg.replace("-", ""))
+        .update(typeof data === "string" ? data : Buffer.from(data))
+        .digest();
+    const decoded = await new SDJwtInstance({ hasher }).decode(String(credential?.credential));
+    if (!decoded.jwt?.payload) throw new Error("Missing issuer payload");
+    const result = await unpack(decoded.jwt.payload, decoded.disclosures ?? [], hasher);
+    expect(result.unpackedObj).toMatchObject({
+      attribute_A: 42,
+      attribute_B: "example",
+      attribute_C: "2000-01-01",
+      attribute_E: ["one", "two"],
+      attribute_F: { first: "one", second: "two" },
+      status: { status_list: { idx: 3 } },
+    });
+    expect(Object.keys(result.disclosureKeymap)).toEqual(
+      expect.arrayContaining([
+        "attribute_A",
+        "attribute_B",
+        "attribute_C",
+        "attribute_E.0",
+        "attribute_E.1",
+        "attribute_F.first",
+        "attribute_F.second",
+      ]),
+    );
+    expect(result.disclosureKeymap).not.toHaveProperty("attribute_E");
+    expect(result.disclosureKeymap).not.toHaveProperty("attribute_F");
+    expect(capture.fixture_id).toBe("fcaf_metadata_e");
   });
 });
 

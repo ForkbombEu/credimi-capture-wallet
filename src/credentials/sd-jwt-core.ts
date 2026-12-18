@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { SDJwtInstance } from "@sd-jwt/core";
+import { SDJwtInstance, unpack } from "@sd-jwt/core";
 import { editClaims } from "../fcaf/claim-edits.js";
 import type { ClaimEdits } from "../types.js";
 
@@ -19,9 +19,6 @@ const hasher = (data: string | ArrayBuffer, alg: string): Uint8Array =>
  * Re-issues a credential Credo-TS signed, with claim edits applied and the JOSE header replaced by
  * `header`. The holder binding, issuer and every claim not named by an edit are carried over.
  *
- * Only top-level Disclosures survive: the claims are read back fully expanded, so a credential
- * with nested disclosure frames would lose them.
- *
  * @param sign Signs the JWS signing input, returning the base64url signature.
  */
 export async function resignSdJwtVc(options: {
@@ -33,14 +30,19 @@ export async function resignSdJwtVc(options: {
 }): Promise<string> {
   const reader = new SDJwtInstance({ hasher });
   const decoded = await reader.decode(options.compact);
-  const { _sd_alg: digestAlgorithm, ...claims } = (await reader.getClaims(
-    options.compact,
-  )) as Record<string, unknown>;
+  if (!decoded.jwt?.payload) throw new Error("SD-JWT has no issuer payload");
+  const { unpackedObj, disclosureKeymap } = await unpack(
+    decoded.jwt.payload,
+    decoded.disclosures ?? [],
+    hasher,
+  );
+  const claims = unpackedObj as Record<string, unknown>;
+  const digestAlgorithm = decoded.jwt.payload._sd_alg;
   const signed = decoded.jwt?.header ?? {};
   const header = options.header?.(signed) ?? signed;
-  const topLevel = (decoded.disclosures ?? []).flatMap((disclosure) =>
-    disclosure.key !== undefined && disclosure.key in claims ? [disclosure.key] : [],
-  );
+  const topLevel = Object.keys(disclosureKeymap)
+    .filter((path) => !path.includes("."))
+    .map((path) => path.replace(/~1/g, ".").replace(/~0/g, "~"));
   const edited = editClaims(claims, topLevel, options.edits ?? {});
   const writer = new SDJwtInstance({
     hasher,
@@ -50,8 +52,27 @@ export async function resignSdJwtVc(options: {
     signAlg: String(header.alg),
   });
   // The library types a frame by claim name; a plain `_sd` list of top-level names is valid.
+  const nested: Record<string, unknown> = {};
+  for (const path of Object.keys(disclosureKeymap)) {
+    const segments = path.split(".").map((part) => part.replace(/~1/g, ".").replace(/~0/g, "~"));
+    if (segments.length < 2 || edited.edited.has(segments[0])) continue;
+    let value: unknown = claims;
+    let frame = nested;
+    for (let i = 0; i < segments.length; i++) {
+      const segment = segments[i];
+      if (i === segments.length - 1) {
+        frame._sd ??= [];
+        const sd = frame._sd as (string | number)[];
+        sd.push(Array.isArray(value) ? Number(segment) : segment);
+      } else {
+        value = (value as Record<string, unknown>)[segment];
+        frame[segment] ??= {};
+        frame = frame[segment] as Record<string, unknown>;
+      }
+    }
+  }
   const frame = (
-    edited.selectiveDisclosure ? { _sd: [...edited.disclosed] } : undefined
+    edited.selectiveDisclosure ? { ...nested, _sd: [...edited.disclosed] } : undefined
   ) as Parameters<typeof writer.issue>[1];
   return writer.issue(edited.claims, frame, { header });
 }

@@ -13,6 +13,9 @@ const PID_FIXTURES = {
   /** The baseline identity. Matches the value constraints the other fixtures deliberately fail. */
   pid_default: DEFAULT_PID_SUBJECT,
 
+  /** Select the FCAF default credential E attribute set on the degree credential. */
+  fcaf_metadata_e: { ...DEFAULT_PID_SUBJECT, documentNumber: "CREDIMI-FCAF-METADATA-E" },
+
   /** A second, fully valid identity, for the tests that need two credentials of the same type. */
   pid_person_b: {
     ...DEFAULT_PID_SUBJECT,

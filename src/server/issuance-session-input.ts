@@ -151,6 +151,20 @@ export async function parseIssuanceSessionInput(
   if (!statusReference.ok) return statusReference;
   const pidOptions = parsePidOptions(body, target.value.credential.attestbook);
   if (!pidOptions.ok) return pidOptions;
+  if (pidOptions.value.fixtureId === "fcaf_metadata_e") {
+    if (!config.fcaf_scenarios_enabled) {
+      return { ok: false, status: 400, body: { error: "fcaf_fixture_not_enabled" } };
+    }
+    if (
+      target.value.credential.format !== "dc+sd-jwt" ||
+      target.value.credential.vct !== DEGREE_SD_JWT_VCT
+    ) {
+      return { ok: false, status: 400, body: { error: "fcaf_fixture_requires_degree_sd_jwt" } };
+    }
+    if (!offerShape.value.statusListEnabled) {
+      return { ok: false, status: 400, body: { error: "fcaf_fixture_requires_status_list" } };
+    }
+  }
   const digest = parseDigestAlgorithm(body, target.value.credential);
   if (!digest.ok) return digest;
   const fcafOptions = parseFcafOptions(
@@ -581,14 +595,21 @@ function parseCredentialEdits(
       },
     };
   }
-  if (rewritesCredential && credential.vct === DEGREE_SD_JWT_VCT) {
+  if (
+    rewritesCredential &&
+    credential.vct === DEGREE_SD_JWT_VCT &&
+    (body.fixture_id !== "fcaf_metadata_e" ||
+      !typeMetadata.value ||
+      jwtVcIssuerMetadata.value ||
+      chainVariant)
+  ) {
     return {
       ok: false,
       status: 400,
       body: {
         error: "credential_edit_unsupported_for_credential",
         error_description:
-          "type_metadata, jwt_vc_issuer_metadata, signing_chain and claim_edits that Credo-TS cannot sign are not available for the degree credential, whose nested disclosures the @sd-jwt/core signer would flatten",
+          "the degree credential supports re-signing only with type_metadata and the fcaf_metadata_e fixture",
         unsupported_parameters: requested,
       },
     };
