@@ -23,16 +23,19 @@ export function parts(compact: string) {
   const [header = "", payload = "", signature] = segments;
   const whole = segments.length === 3;
   const disclosureStrings = rest.slice(0, -1);
+  const claims = whole ? decodeSegment(payload) : undefined;
+  // SD-JWT defaults to sha-256 when `_sd_alg` is absent; IANA names map to Node's by dropping the dash.
+  const algorithm = String(claims?._sd_alg ?? "sha-256").replace("-", "");
   return {
     jwt,
     segments,
     header: whole ? decodeSegment(header) : undefined,
-    payload: whole ? decodeSegment(payload) : undefined,
+    payload: claims,
     signature,
     disclosureStrings,
     disclosures: disclosureStrings.map((d) => JSON.parse(Buffer.from(d, "base64url").toString())),
-    /** sha-256 digests of the Disclosures, as they appear in `_sd`. */
-    digests: disclosureStrings.map((d) => createHash("sha256").update(d).digest("base64url")),
+    /** Digests of the Disclosures under the credential's `_sd_alg`, as they appear in `_sd`. */
+    digests: disclosureStrings.map((d) => createHash(algorithm).update(d).digest("base64url")),
     tail: rest.at(-1),
   };
 }
