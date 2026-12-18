@@ -166,6 +166,7 @@ describe("FCAF default metadata credential", () => {
         credential_configuration_id: "urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required",
       });
     expect(mdoc.body.error).toBe("fcaf_fixture_requires_degree_sd_jwt");
+    // claim_edits is accepted only alongside type_metadata; see the re-signing test below.
     for (const extra of [
       { signing_chain: "valid" },
       { jwt_vc_issuer_metadata: {} },
@@ -225,6 +226,55 @@ describe("FCAF default metadata credential", () => {
     expect(result.disclosureKeymap).not.toHaveProperty("attribute_E");
     expect(result.disclosureKeymap).not.toHaveProperty("attribute_F");
     expect(capture.fixture_id).toBe("fcaf_metadata_e");
+  });
+
+  it("applies claim edits with Type Metadata and keeps nested disclosures of unedited claims", async () => {
+    const originalFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+      String(input).endsWith("/token_status_list/take")
+        ? new Response(
+            JSON.stringify({ status_list: { uri: "https://status.example.test/list/1", idx: 3 } }),
+            { headers: { "content-type": "application/json" } },
+          )
+        : originalFetch(input, init),
+    );
+    const { credential, capture } = await issue(createApp(scenarioConfig), {
+      fixture_id: "fcaf_metadata_e",
+      credential_configuration_id: "urn:credimi:degree:1.sd-jwt.key-attestation-required",
+      status_list_enabled: true,
+      type_metadata: { documents: { primary: { body: { vct: "{{url:primary}}" } } } },
+      claim_edits: {
+        omit: ["attribute_A"],
+        set: [{ name: "attribute_F", value: { first: "changed" } }],
+      },
+    });
+    const hasher = (data: string | ArrayBuffer, alg: string) =>
+      createHash(alg.replace("-", ""))
+        .update(typeof data === "string" ? data : Buffer.from(data))
+        .digest();
+    const decoded = await new SDJwtInstance({ hasher }).decode(String(credential?.credential));
+    if (!decoded.jwt?.payload) throw new Error("Missing issuer payload");
+    const result = await unpack(decoded.jwt.payload, decoded.disclosures ?? [], hasher);
+
+    expect(result.unpackedObj).not.toHaveProperty("attribute_A");
+    expect(result.unpackedObj).toMatchObject({
+      attribute_B: "example",
+      attribute_E: ["one", "two"],
+      attribute_F: { first: "changed" },
+    });
+    expect(result.unpackedObj).not.toHaveProperty("attribute_F.second");
+    const paths = Object.keys(result.disclosureKeymap);
+    expect(paths).toEqual(
+      expect.arrayContaining(["attribute_B", "attribute_C", "attribute_E.0", "attribute_E.1"]),
+    );
+    expect(paths.filter((path) => path.startsWith("attribute_F."))).toEqual([]);
+    expect(paths).not.toContain("attribute_A");
+    // expectValidlySigned assumes top-level Disclosures only; unpack above already resolved the nested ones.
+    const key = await importJWK(loadIssuerPublicJwk(conformingIssuerConfig) as never, "ES256");
+    await expect(
+      compactVerify(parts(String(credential?.credential)).jwt, key),
+    ).resolves.toBeDefined();
+    expect(capture.events.find((event) => event.type === "credential_resigned")).toBeDefined();
   });
 });
 
