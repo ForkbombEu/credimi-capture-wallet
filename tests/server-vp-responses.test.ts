@@ -334,47 +334,51 @@ describe("capture issuer server", () => {
     },
   );
 
-  it("acknowledges and exposes an encrypted wallet Authorization Error Response", async () => {
-    const app = createApp(config);
-    const session = await postJson<VpSessionCreateResponse>(app, "/openid4vp/sessions", {
-      presentation_request: { dcql_query: dcqlForClaims(["family_name"]) },
-    });
-    const errorResponse = {
-      error: "access_denied",
-      error_description: "The End-User declined the presentation",
-      state: session.authorization_request.state,
-    };
-
-    const response = await request(app)
-      .post(`/openid4vp/sessions/${session.session_id}/response`)
-      .send({
-        response: await encryptedAuthorizationResponse(
-          session.authorization_request,
-          errorResponse,
-        ),
+  // The second description has exactly two dots, which must not make the JSON payload look like a JWT.
+  it.each(["The End-User declined the presentation", "Declined. See wallet.example"])(
+    "acknowledges and exposes an encrypted wallet Authorization Error Response (%s)",
+    async (errorDescription) => {
+      const app = createApp(config);
+      const session = await postJson<VpSessionCreateResponse>(app, "/openid4vp/sessions", {
+        presentation_request: { dcql_query: dcqlForClaims(["family_name"]) },
       });
+      const errorResponse = {
+        error: "access_denied",
+        error_description: errorDescription,
+        state: session.authorization_request.state,
+      };
 
-    expect(response.status, response.text).toBe(200);
-    expect(response.type).toBe("application/json");
-    expect(response.body).toEqual({});
-    const capture = await getJson<VpSessionResponse>(
-      app,
-      `/openid4vp/sessions/${session.session_id}`,
-    );
-    expect(capture.status).toBe("presentation_invalid");
-    expect(capture.checks).toMatchObject({
-      presentation_valid: false,
-      vp_token_format_valid: false,
-    });
-    expect(capture.raw?.presentation_response).toEqual({ response: expect.any(String) });
-    expect(capture.raw?.presentation_response_decrypted).toEqual(errorResponse);
-    expect(capture.events).toContainEqual(
-      expect.objectContaining({
-        type: "vp_presentation_response_received",
-        detail: expect.objectContaining({ vp_token_observed: false }),
-      }),
-    );
-  });
+      const response = await request(app)
+        .post(`/openid4vp/sessions/${session.session_id}/response`)
+        .send({
+          response: await encryptedAuthorizationResponse(
+            session.authorization_request,
+            errorResponse,
+          ),
+        });
+
+      expect(response.status, response.text).toBe(200);
+      expect(response.type).toBe("application/json");
+      expect(response.body).toEqual({});
+      const capture = await getJson<VpSessionResponse>(
+        app,
+        `/openid4vp/sessions/${session.session_id}`,
+      );
+      expect(capture.status).toBe("presentation_invalid");
+      expect(capture.checks).toMatchObject({
+        presentation_valid: false,
+        vp_token_format_valid: false,
+      });
+      expect(capture.raw?.presentation_response).toEqual({ response: expect.any(String) });
+      expect(capture.raw?.presentation_response_decrypted).toEqual(errorResponse);
+      expect(capture.events).toContainEqual(
+        expect.objectContaining({
+          type: "vp_presentation_response_received",
+          detail: expect.objectContaining({ vp_token_observed: false }),
+        }),
+      );
+    },
+  );
 
   it("acknowledges an unencrypted error response to a direct_post.jwt request", async () => {
     const app = createApp(config);

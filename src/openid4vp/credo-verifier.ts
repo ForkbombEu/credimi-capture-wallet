@@ -804,8 +804,10 @@ function verifierEncryptionJwk(authorizationRequestPayload: unknown): JsonRecord
 
 function walletAuthorizationResponsePayload(payload: string): JsonRecord | undefined {
   try {
-    const response =
-      payload.split(".").length === 3 ? (decodeJwt(payload) as unknown) : JSON.parse(payload);
+    // A compact JWS is base64url segments and can never contain "{"; dots may appear inside JSON values.
+    const response = payload.trimStart().startsWith("{")
+      ? JSON.parse(payload)
+      : (decodeJwt(payload) as unknown);
     return asRecord(response) ?? undefined;
   } catch {
     return undefined;
